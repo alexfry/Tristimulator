@@ -16,6 +16,11 @@ fi
 REPO_ROOT=$(ci_repo_root)
 cd "${REPO_ROOT}"
 
+xcode_major=$(ci_xcode_major)
+if (( xcode_major < CI_MIN_RELEASE_XCODE_MAJOR )); then
+  ci_log "Xcode ${xcode_major}: building with the PNG fallback app icon (AppIcon.appiconset). Release builds need Xcode ${CI_MIN_RELEASE_XCODE_MAJOR} or later."
+fi
+
 prefix=$(ci_thirdparty_prefix)
 work="${RUNNER_TEMP:-$(mktemp -d)}"
 derived="${work}/DerivedData"

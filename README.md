@@ -56,7 +56,9 @@ Quick Look: put Tristimulator in your Applications folder and open it once so ma
 
 ## Building from source
 
-You need an Apple silicon Mac and Xcode 27.2 (CI selects `/Applications/Xcode_27.2.app`). The Quick Look extension targets macOS 26.4, so the SDK must be 26.4 or newer, and the app icon was authored in Xcode 27.
+You need an Apple silicon Mac and Xcode 27.2 (CI selects `/Applications/Xcode_27.2.app`) for release builds. The Quick Look extension targets macOS 26.4, so the SDK must be 26.4 or newer.
+
+Xcode 26.4 or later also builds the app for development, in Xcode or with the scripts below. The app icon (`Tristimulator/NewIcon2_v006_DarkOnly.icon`) uses Icon Composer features from Xcode 27 that crash Xcode 26's `actool`, so on Xcode 26 the project uses a PNG copy of the same icon from `Assets.xcassets/AppIcon.appiconset` instead. Official releases still need Xcode 27.2 and the Icon Composer icon; `Scripts/ci_release_package.sh` refuses to package a release on an older Xcode.
 
 1. Build the third-party libraries. `Scripts/build_thirdparty.sh` uses vcpkg to build OpenColorIO, OpenImageIO, OpenEXR, Imath and their dependencies as static libraries for arm64. The first run can take 30 to 60 minutes. Later runs with an unchanged manifest are a cache hit.
 

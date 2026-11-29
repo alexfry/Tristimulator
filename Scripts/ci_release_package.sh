@@ -25,6 +25,13 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   ci_die "ci_release_package.sh must run on macOS."
 fi
 
+# Xcode 26 builds use the PNG fallback app icon. A signed release must ship the
+# Icon Composer icon, so refuse before touching any signing secrets.
+xcode_major=$(ci_xcode_major)
+if (( xcode_major < CI_MIN_RELEASE_XCODE_MAJOR )); then
+  ci_die "Release builds need Xcode ${CI_MIN_RELEASE_XCODE_MAJOR} or later (selected Xcode is ${xcode_major}). Xcode ${xcode_major} builds use the PNG fallback app icon, not the Icon Composer icon. Select Xcode 27.2 with xcode-select or DEVELOPER_DIR."
+fi
+
 "${SCRIPT_DIR}/ci_check_release_secrets.sh"
 
 tag="${RELEASE_TAG:-}"
@@ -200,6 +207,10 @@ if [[ ! -d "${app}" ]]; then
 fi
 if [[ ! -d "${appex}" ]]; then
   ci_die "Quick Look extension was not embedded at Contents/PlugIns/TristimulatorQuickLook.appex."
+fi
+icon_name=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "${app}/Contents/Info.plist" 2>/dev/null || true)
+if [[ "${icon_name}" != "${CI_COMPOSER_APP_ICON_NAME}" ]]; then
+  ci_die "The archived app's icon is '${icon_name}', not the Icon Composer icon ${CI_COMPOSER_APP_ICON_NAME}. Refusing to sign a release with the PNG fallback icon."
 fi
 
 app_entitlements="${REPO_ROOT}/Tristimulator/Tristimulator.entitlements"
