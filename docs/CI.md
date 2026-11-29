@@ -17,10 +17,18 @@ A new manual run on the same ref cancels the older one.
 
 The job label is `xcode-27`, the runner image with macOS 27 (image `20261104.0337.1`). Its default Xcode is 27.1, but `Scripts/ci_prepare_runner.sh` pins **Xcode 27.2** (build `27B52`) at `/Applications/Xcode_27.2.app` with `xcode-select` and `DEVELOPER_DIR`, so the compiler does not change when the image default does. The script fails if the macOS SDK is older than 26.4.
 
-Xcode 27.2 is required for two project settings:
+Release builds need Xcode 27.2 for two project settings:
 
-- `ASSETCATALOG_COMPILER_APPICON_NAME = NewIcon2_v006_DarkOnly` compiles the Icon Composer bundle `Tristimulator/NewIcon2_v006_DarkOnly.icon`. `Scripts/ci_prepare_runner.sh` explains that the app icon was saved by Icon Composer in Xcode 27 and uses settings that crash Xcode 26.6's `actool`, so the build uses Xcode 27.2.
+- The app icon is the Icon Composer bundle `Tristimulator/NewIcon2_v006_DarkOnly.icon`. It was saved by Icon Composer in Xcode 27 and uses Xcode 27 Icon Composer features (refractivity, fill specializations, blur materials) that crash Xcode 26's `actool`. The `.icon` format itself is not new in Xcode 27; this icon's settings are. Releases use Xcode 27.2 so they ship that icon.
 - `TristimulatorQuickLook` sets `MACOSX_DEPLOYMENT_TARGET = 26.4`, so the SDK must be 26.4 or newer. Xcode 27.2 satisfies that.
+
+### PNG fallback icon on Xcode 26
+
+So Xcode 26 can still build the app for development, the Tristimulator target picks its icon from the Xcode version. `TRISTIM_PNG_APP_ICON_XCODE_2600 = YES` turns on `TRISTIM_PNG_APP_ICON` when `XCODE_VERSION_MAJOR` is `2600`. Then `ASSETCATALOG_COMPILER_APPICON_NAME` resolves to `AppIcon` (the PNG set in `Assets.xcassets/AppIcon.appiconset`) and `EXCLUDED_SOURCE_FILE_NAMES` drops `*.icon`, so `actool` never reads the Icon Composer bundles. On Xcode 27 and later those settings resolve to `NewIcon2_v006_DarkOnly` and nothing extra is excluded, so the build is unchanged. This is in the project's build settings, so it applies in Xcode and to `xcodebuild` from the scripts alike.
+
+The PNGs are rendered from the Icon Composer icon, so the fallback matches the shipping icon as closely as a PNG can. After changing the icon, regenerate them on Xcode 27 or later with `xcrun swift Scripts/export_fallback_app_icon.swift`. It exports the icon with Icon Composer's `ictool` (design generation 26) and places it on the macOS icon grid with the same drop shadow as the `.icns` that `actool` builds from the `.icon`.
+
+`Scripts/ci_xcode_test.sh` logs when it is using the fallback. `Scripts/ci_release_package.sh` refuses to run on Xcode older than 27, before it reads any signing secret, and after archiving it checks that the app's `CFBundleIconName` is `NewIcon2_v006_DarkOnly`, so a release can't ship the PNG fallback. Both read the Xcode version with `ci_xcode_major` in `Scripts/ci_common.sh`, which fails clearly if `xcodebuild -version` fails or prints something unexpected.
 
 The standard runner is a 3-core M1 with 7 GB of RAM and a small disk, billed at **$0.062 per minute**. vcpkg is capped at two concurrent compiles so the OpenImageIO and libjxl links are less likely to be killed. If free disk is under 20 GB, the job deletes the other Xcode copies and the Android SDK before compiling. Larger macOS runners are not available on a GitHub Pro plan.
 
