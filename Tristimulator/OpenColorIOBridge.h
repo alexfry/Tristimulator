@@ -62,6 +62,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// Get the default color space (typically for data that doesn't have color space info)
 - (nullable NSString *)defaultColorSpace;
 
+/// Colour space the config's file rules assign to `path` (OCIO Config::getColorSpaceFromFilepath).
+/// Returns nil when only the Default rule matches, or when the config has no file rules.
+- (nullable NSString *)colorSpaceFromFileRulesForPath:(NSString *)path;
+
 /// Get all look names defined in the config
 - (NSArray<NSString *> *)lookNames;
 

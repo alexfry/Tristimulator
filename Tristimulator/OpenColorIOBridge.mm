@@ -290,6 +290,20 @@ static NSErrorDomain const OCIOErrorDomain = @"com.tristimulator.ocio";
     return [self colorSpaceForRole:@"default"];
 }
 
+- (NSString *)colorSpaceFromFileRulesForPath:(NSString *)path {
+    if (!_config || path.length == 0) return nil;
+
+    try {
+        const char *filePath = [path fileSystemRepresentation];
+        if (_config->filepathOnlyMatchesDefaultRule(filePath)) return nil;
+        const char *cs = _config->getColorSpaceFromFilepath(filePath);
+        if (cs && cs[0] != '\0') return @(cs);
+    } catch (const std::exception& e) {
+        NSLog(@"Error evaluating OCIO file rules: %s", e.what());
+    }
+    return nil;
+}
+
 - (NSArray<NSString *> *)lookNames {
     NSMutableArray *result = [NSMutableArray array];
     try {

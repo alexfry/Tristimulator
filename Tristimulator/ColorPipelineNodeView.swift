@@ -678,88 +678,10 @@ struct ColorPipelineNodeView: View {
         }
     }
     
-    /// Find the best matching OCIO color space for a given image metadata color space string
+    /// Find the best matching OCIO color space for a given image metadata color space string.
+    /// Uses the shared alias table so this view and DocumentContentView agree.
     private func findBestMatchingColorSpace(_ imageColorSpace: String, in availableSpaces: [String]) -> String? {
-        print("🔍 Trying to match image color space: '\(imageColorSpace)'")
-        print("   Available spaces: \(availableSpaces.prefix(5).joined(separator: ", "))...")
-        
-        let normalizedImageSpace = imageColorSpace.lowercased().replacingOccurrences(of: "_", with: "")
-        print("   Normalized to: '\(normalizedImageSpace)'")
-        
-        // Special case: "Linear" alone is too ambiguous - default to scene-linear role
-        if normalizedImageSpace == "linear" {
-            print("   ⚠️ 'Linear' is too ambiguous, will fall back to scene-linear role")
-            return nil
-        }
-        
-        // Strategy 1: Exact match (case-insensitive, ignoring underscores)
-        if let exactMatch = availableSpaces.first(where: { 
-            $0.lowercased().replacingOccurrences(of: "_", with: "") == normalizedImageSpace 
-        }) {
-            print("   ✅ Found exact match: '\(exactMatch)'")
-            return exactMatch
-        }
-        
-        // Strategy 2: Common OCIO aliases with equivalency groups
-        // These groups represent the SAME color space with different naming conventions
-        let aliasGroups: [[String]] = [
-            // ACES AP0 / ACES2065-1 - all these refer to the same space
-            ["lin_ap0", "lin_ap0_scene", "linear_ap0_scene", "linap0scene", "linap0", "aces2065-1", "aces20651", "aces", "aces2065_1"],
-            // ACES AP1 / ACEScg
-            ["lin_ap1", "lin_ap1_scene", "linear_ap1_scene", "linap1scene", "linap1", "acescg"],
-            // sRGB variations
-            ["srgb", "srgb_tx", "srgb_texture", "srgbtexture", "srgb_rec709", "srgb_encoded_rec709"],
-            // Rec.709 variations
-            ["rec709", "rec.709", "rec_709", "linear_rec709", "lin_rec709"],
-            // Rec.2020 variations
-            ["rec2020", "rec.2020", "rec_2020", "linear_rec2020", "lin_rec2020"],
-        ]
-        
-        // Normalize the image space fully
-        let fullyNormalizedImageSpace = normalizedImageSpace
-            .replacingOccurrences(of: ".", with: "")
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: "-", with: "")
-        
-        // Check if the image space matches any alias in a group
-        for group in aliasGroups {
-            let normalizedGroup = group.map { 
-                $0.replacingOccurrences(of: "_", with: "")
-                  .replacingOccurrences(of: ".", with: "")
-                  .replacingOccurrences(of: " ", with: "")
-                  .replacingOccurrences(of: "-", with: "")
-            }
-            
-            if normalizedGroup.contains(fullyNormalizedImageSpace) {
-                print("   🔄 Matched to alias group: [\(group.prefix(3).joined(separator: ", "))...]")
-                
-                // Try to find ANY space from this group in available spaces
-                for alias in group {
-                    let normalizedAlias = alias
-                        .replacingOccurrences(of: "_", with: "")
-                        .replacingOccurrences(of: ".", with: "")
-                        .replacingOccurrences(of: " ", with: "")
-                        .replacingOccurrences(of: "-", with: "")
-                    
-                    if let match = availableSpaces.first(where: {
-                        let normalizedSpace = $0.lowercased()
-                            .replacingOccurrences(of: "_", with: "")
-                            .replacingOccurrences(of: ".", with: "")
-                            .replacingOccurrences(of: " ", with: "")
-                            .replacingOccurrences(of: "-", with: "")
-                        return normalizedSpace.contains(normalizedAlias) || normalizedAlias.contains(normalizedSpace)
-                    }) {
-                        print("   ✅ Found OCIO space: '\(match)'")
-                        return match
-                    }
-                }
-                
-                print("   ⚠️ Matched alias group but no corresponding space found in config")
-            }
-        }
-        
-        print("   ❌ No match found")
-        return nil
+        ColorSpaceAliases.findMatch(for: imageColorSpace, in: availableSpaces)
     }
     
     private func setupDefaultsAndApply() {

@@ -1978,12 +1978,12 @@ struct DocumentContentView: View {
         // Wire the frame callback immediately so startFrameExtraction (called below)
         // can deliver frames as soon as it starts.  Previously this was set in
         // MovieControlsView.onAppear; setting it here decouples it from the view lifecycle.
-        movie.onFrame = { [weak document] tex, _ in
+        movie.onFrame = { [weak document, weak movie] tex, _ in
             guard let document else { return }
             document.imageManager.loadFrame(
                 tex,
                 colorSpaceHint: document.selectedSourceSpace.isEmpty
-                    ? "Rec.709"
+                    ? (movie?.defaultSourceSpace ?? MovieColorSpaceDefault.genericHint)
                     : document.selectedSourceSpace
             )
         }
@@ -1996,10 +1996,23 @@ struct DocumentContentView: View {
             print("   Size: \(Int(movie.naturalSize.width))×\(Int(movie.naturalSize.height))")
             print("   Duration: \(String(format: "%.2f", movie.duration))s @ \(movie.frameRate) fps")
 
-            // Seek to frame 0 and extract the first texture.  Use "Rec.709" as a
-            // default hint — the user can override via the Source Space picker.
+            // Pick the starting source space: explicit colour tags, then the
+            // config's file rules (Movies → Rec.1886 in the ACES studio config),
+            // then a generic Rec.709 hint.  The hint is an exact OCIO name, so the
+            // source-space matcher selects it as-is; the user can still override it.
+            let imageManager = document.imageManager
+            if let resolved = MovieColorSpaceDefault.resolve(
+                tags: movie.colorTags,
+                fileRuleSpace: imageManager.ocioConfig?.colorSpaceFromFileRules(forPath: url.path),
+                availableSpaces: imageManager.availableColorSpaces()
+            ) {
+                movie.defaultSourceSpace = resolved
+            }
+            print("   Default source space: \(movie.defaultSourceSpace) (tags: \(String(describing: movie.colorTags)))")
+
+            // Seek to frame 0 and extract the first texture.
             if let tex = await movie.seekAndCapture(to: 0) {
-                document.imageManager.loadFrame(tex, colorSpaceHint: "Rec.709")
+                document.imageManager.loadFrame(tex, colorSpaceHint: movie.defaultSourceSpace)
                 // Increment imageLoadCount to fire initializePipeline() and compile
                 // the OCIO GPU pipeline for this first frame's dimensions.
                 document.imageLoadCount += 1

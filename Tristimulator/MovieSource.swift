@@ -11,8 +11,9 @@
 //    2. kCVPixelFormatType_64RGBALE      → .rgba16Unorm  (16-bit linear LE, ProRes etc.)
 //    3. kCVPixelFormatType_32BGRA        → .bgra8Unorm   (8-bit, universal fallback)
 //
-//  The actual color-space interpretation (e.g. "Rec.709", "ACEScg") is chosen
-//  manually via the existing OCIO source-space picker in the main UI.
+//  The starting colour-space interpretation comes from MovieColorSpaceDefault
+//  (file colour tags, then OCIO file rules); the user can change it with the
+//  OCIO source-space picker in the main UI.
 //
 
 import AVFoundation
@@ -51,6 +52,11 @@ final class MovieSource {
     private(set) var naturalSize: CGSize = .zero
     private(set) var isPlaying: Bool = false
     private(set) var isLoaded: Bool = false
+    /// Colour tags (nclx / colr) from the first video track; nil until loaded or when untagged.
+    private(set) var colorTags: MovieColorSpaceDefault.Tags?
+    /// OCIO source colour space new frames are tagged with until the user picks one.
+    @ObservationIgnored
+    var defaultSourceSpace: String = MovieColorSpaceDefault.genericHint
     /// Whether playback loops back to the beginning when the clip ends. Default: on.
     var isLooping: Bool = true
     /// Playback volume 0…1. Synced to the underlying AVPlayer.
@@ -139,17 +145,34 @@ final class MovieSource {
         let size  = (try? await track.load(.naturalSize)) ?? .zero
         let fps   = (try? await track.load(.nominalFrameRate)) ?? 24
         let cmDur = (try? await asset.load(.duration)) ?? .zero
+        let formats = (try? await track.load(.formatDescriptions)) ?? []
+        let tags = formats.first.flatMap(Self.colorTags(from:))
 
         await MainActor.run {
             self.naturalSize = size
             self.frameRate   = fps
             self.duration    = CMTimeGetSeconds(cmDur)
+            self.colorTags   = tags
         }
 
         // Wait up to 5 s for the player item to finish loading before signalling ready.
         await waitForReadyToPlay(timeout: 5.0)
 
         await MainActor.run { self.isLoaded = true }
+    }
+
+    /// Reads the colour primaries, transfer function and gamma level that
+    /// AVFoundation exposes from the track's nclx / colr atom.
+    private static func colorTags(from format: CMFormatDescription) -> MovieColorSpaceDefault.Tags? {
+        func string(_ key: CFString) -> String? {
+            CMFormatDescriptionGetExtension(format, extensionKey: key) as? String
+        }
+        let primaries = string(kCMFormatDescriptionExtension_ColorPrimaries)
+        let transfer  = string(kCMFormatDescriptionExtension_TransferFunction)
+        let gamma = (CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_GammaLevel)
+                     as? NSNumber)?.doubleValue
+        guard primaries != nil || transfer != nil else { return nil }
+        return MovieColorSpaceDefault.Tags(primaries: primaries, transfer: transfer, gamma: gamma)
     }
 
     // MARK: - Seek + capture
