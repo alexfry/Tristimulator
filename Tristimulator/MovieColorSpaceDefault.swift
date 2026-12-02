@@ -39,6 +39,13 @@ enum MovieColorSpaceDefault {
         }
     }
 
+    /// Stored in `OCIOPipelineSettings.sourceDefaultsRevision` on every save.
+    /// Settings without it were saved before issue #9 was fixed.
+    static let settingsRevision = 1
+
+    /// The space untagged Rec.709 movies were wrongly given before issue #9 was fixed.
+    static let legacyAutoPick = "Gamma 2.2 Rec.709 - Display"
+
     /// Hint used when neither tags, file rules nor aliases find anything.
     static let genericHint = "Rec.709"
 
@@ -103,5 +110,27 @@ enum MovieColorSpaceDefault {
             return fileRuleSpace
         }
         return ColorSpaceAliases.findMatch(for: genericHint, in: availableSpaces)
+    }
+
+    /// Source space to restore for a movie's saved settings.
+    ///
+    /// Settings saved before issue #9 was fixed (no `sourceDefaultsRevision`) recorded
+    /// whatever the source picker held, and for an untagged Rec.709 movie that was the
+    /// wrong automatic pick "Gamma 2.2 Rec.709 - Display". The settings don't record
+    /// whether the user chose it, so that one value is treated as the old automatic
+    /// pick and replaced with the movie's current default. Anything else, and anything
+    /// saved since the fix, is the user's choice and is kept.
+    /// - Parameters:
+    ///   - saved: The settings being restored.
+    ///   - movieDefault: The movie's resolved default source space; nil for stills.
+    ///   - availableSpaces: Colour space names in the loaded config.
+    static func restoredSourceSpace(saved: OCIOPipelineSettings,
+                                    movieDefault: String?,
+                                    availableSpaces: [String]) -> String {
+        guard saved.sourceDefaultsRevision == nil,
+              saved.sourceSpace == legacyAutoPick,
+              let movieDefault, movieDefault != legacyAutoPick,
+              availableSpaces.contains(movieDefault) else { return saved.sourceSpace }
+        return movieDefault
     }
 }

@@ -74,6 +74,10 @@ struct OCIOPipelineSettings: Codable, Equatable {
     /// Main window frame (screen coordinates) when this image was last shown
     /// windowed. `nil` when never saved (the window keeps its default frame).
     var windowFrame:            WindowFrame?
+    /// Revision of the source-space defaults in force when these settings were saved
+    /// (`MovieColorSpaceDefault.settingsRevision`). nil for settings saved before
+    /// issue #9 was fixed, whose movie source space may be a wrong automatic pick.
+    var sourceDefaultsRevision: Int?
 
     init(
         sourceSpace:             String              = "",
@@ -102,7 +106,8 @@ struct OCIOPipelineSettings: Codable, Equatable {
         amfLookStates:           [String: Bool]?     = nil,
         amfLooksGloballyEnabled: Bool?               = nil,
         scopeLayout:             ScopeLayoutState?   = nil,
-        windowFrame:             WindowFrame?        = nil
+        windowFrame:             WindowFrame?        = nil,
+        sourceDefaultsRevision:  Int?                = nil
     ) {
         self.sourceSpace             = sourceSpace
         self.destSpace               = destSpace
@@ -131,6 +136,7 @@ struct OCIOPipelineSettings: Codable, Equatable {
         self.amfLooksGloballyEnabled = amfLooksGloballyEnabled
         self.scopeLayout             = scopeLayout
         self.windowFrame             = windowFrame
+        self.sourceDefaultsRevision  = sourceDefaultsRevision
     }
 
     // Custom decoder for backward compatibility with existing JSON files
@@ -165,6 +171,7 @@ struct OCIOPipelineSettings: Codable, Equatable {
         scopeLayout            = try? c.decodeIfPresent(ScopeLayoutState.self, forKey: .scopeLayout)
         // Likewise a malformed window frame is simply ignored.
         windowFrame            = try? c.decodeIfPresent(WindowFrame.self, forKey: .windowFrame)
+        sourceDefaultsRevision = try c.decodeIfPresent(Int.self,       forKey: .sourceDefaultsRevision)
     }
 }
 
@@ -297,9 +304,12 @@ final class OCIOSettingsStore {
 
     /// Derive a sequence-level key from a frame URL.
     /// e.g. `/path/to/shot.0042.exr` → `/path/to/shot.*.exr`
-    /// If the filename has no trailing digits the full path is returned unchanged.
+    /// If the filename has no trailing digits, or the file is a movie, the full path
+    /// is returned unchanged.
     static func sequenceKey(for url: URL) -> String {
         let resolved = url.resolvingSymlinksInPath()
+        // A movie is one file: "Reel_2010.m4v" is not frame 2010 of "Reel_*.m4v".
+        guard !MovieSource.isMovieFile(resolved) else { return resolved.path }
         let dir  = resolved.deletingLastPathComponent().path
         let ext  = resolved.pathExtension
         let stem = resolved.deletingPathExtension().lastPathComponent

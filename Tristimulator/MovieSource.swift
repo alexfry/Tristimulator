@@ -44,6 +44,14 @@ private let candidateFormats: [PixelFormatSpec] = [
 @Observable
 final class MovieSource {
 
+    /// File extensions opened as movies via AVFoundation.
+    nonisolated static let fileExtensions: Set<String> = ["mov", "mp4", "m4v", "avi", "mkv", "mxf", "dv"]
+
+    /// True for URL path extensions that AVFoundation can decode.
+    nonisolated static func isMovieFile(_ url: URL) -> Bool {
+        fileExtensions.contains(url.pathExtension.lowercased())
+    }
+
     // MARK: - Published state
 
     private(set) var duration: Double = 0       // seconds

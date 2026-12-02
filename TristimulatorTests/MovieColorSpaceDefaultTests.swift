@@ -119,4 +119,65 @@ struct MovieColorSpaceDefaultTests {
         #expect(resolve(.init(primaries: pP3, transfer: kCVImageBufferTransferFunction_sRGB as String)) == "Display P3 - Display")
         #expect(resolve(.init(primaries: p709, transfer: kCVImageBufferTransferFunction_Linear as String)) == "Linear Rec.709 (sRGB)")
     }
+
+    // MARK: Saved settings (issue #9 follow-up)
+    //
+    // A movie opened before the fix had "Gamma 2.2 Rec.709 - Display" saved as its
+    // per-file source space, and restoring it brought the bug straight back.
+
+    private func legacySettings(_ source: String) throws -> OCIOPipelineSettings {
+        // Encode without a revision, as every pre-fix save was, and decode it back.
+        let data = try JSONEncoder().encode(OCIOPipelineSettings(sourceSpace: source, destSpace: "ACEScg"))
+        #expect(!String(decoding: data, as: UTF8.self).contains("sourceDefaultsRevision"))
+        return try JSONDecoder().decode(OCIOPipelineSettings.self, from: data)
+    }
+
+    @Test func preFixGamma22AutoPickIsReplacedWithMovieDefault() throws {
+        let spaces = try loadConfig().colorSpaceNames()
+        let saved = try legacySettings(Self.gamma22)
+        #expect(saved.sourceDefaultsRevision == nil)
+        #expect(MovieColorSpaceDefault.restoredSourceSpace(
+            saved: saved, movieDefault: Self.rec1886, availableSpaces: spaces) == Self.rec1886)
+    }
+
+    @Test func choicesSavedSinceTheFixAreKept() throws {
+        let spaces = try loadConfig().colorSpaceNames()
+        var saved = try legacySettings(Self.gamma22)
+        saved.sourceDefaultsRevision = MovieColorSpaceDefault.settingsRevision
+        let data = try JSONEncoder().encode(saved)
+        let decoded = try JSONDecoder().decode(OCIOPipelineSettings.self, from: data)
+        #expect(decoded.sourceDefaultsRevision == MovieColorSpaceDefault.settingsRevision)
+        #expect(MovieColorSpaceDefault.restoredSourceSpace(
+            saved: decoded, movieDefault: Self.rec1886, availableSpaces: spaces) == Self.gamma22)
+    }
+
+    @Test func otherPreFixValuesStillsAndTaggedGamma22AreKept() throws {
+        let spaces = try loadConfig().colorSpaceNames()
+        // Any other pre-fix value was not the buggy auto-pick.
+        let acescg = try legacySettings("ACEScg")
+        #expect(MovieColorSpaceDefault.restoredSourceSpace(
+            saved: acescg, movieDefault: Self.rec1886, availableSpaces: spaces) == "ACEScg")
+        let g22 = try legacySettings(Self.gamma22)
+        // Not a movie.
+        #expect(MovieColorSpaceDefault.restoredSourceSpace(
+            saved: g22, movieDefault: nil, availableSpaces: spaces) == Self.gamma22)
+        // The movie is genuinely tagged gamma 2.2.
+        #expect(MovieColorSpaceDefault.restoredSourceSpace(
+            saved: g22, movieDefault: Self.gamma22, availableSpaces: spaces) == Self.gamma22)
+        // The movie default isn't in this config.
+        #expect(MovieColorSpaceDefault.restoredSourceSpace(
+            saved: g22, movieDefault: MovieColorSpaceDefault.genericHint, availableSpaces: spaces) == Self.gamma22)
+    }
+
+    @Test func moviesWithTrailingDigitsAreNotSequences() {
+        // Alex's reel: "AlexFry_Reel_2010.m4v" was stored under "AlexFry_Reel_*.m4v",
+        // shared with any other movie of that prefix.
+        let reel = URL(fileURLWithPath: "/tmp/AlexFry_Reel_2010.m4v")
+        #expect(OCIOSettingsStore.sequenceKey(for: reel) == reel.resolvingSymlinksInPath().path)
+        let mov = URL(fileURLWithPath: "/tmp/shot_0042.MOV")
+        #expect(OCIOSettingsStore.sequenceKey(for: mov) == mov.resolvingSymlinksInPath().path)
+        // Still-image sequences keep sharing one entry.
+        let frame = URL(fileURLWithPath: "/tmp/shot.0042.exr")
+        #expect(OCIOSettingsStore.sequenceKey(for: frame).hasSuffix("/shot.*.exr"))
+    }
 }

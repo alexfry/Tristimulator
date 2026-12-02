@@ -1251,7 +1251,10 @@ struct DocumentContentView: View {
                     : fileURL.lastPathComponent
                 print("📂 Restoring saved OCIO settings for \(label)")
                 isRestoringSettings = true
-                document.selectedSourceSpace           = saved.sourceSpace
+                document.selectedSourceSpace           = MovieColorSpaceDefault.restoredSourceSpace(
+                    saved: saved,
+                    movieDefault: document.movieSource?.defaultSourceSpace,
+                    availableSpaces: colorSpaces)
                 document.selectedDestSpace             = saved.destSpace
                 document.selectedDisplay               = saved.display
                 document.selectedView                  = saved.view
@@ -1653,7 +1656,8 @@ struct DocumentContentView: View {
             amfLookStates:          amfToggles.states,
             amfLooksGloballyEnabled: amfToggles.globallyEnabled,
             scopeLayout:            scopeLayoutForPersistence,
-            windowFrame:            hostWindow?.persistableFrame ?? pendingWindowFrame ?? windowFrame
+            windowFrame:            hostWindow?.persistableFrame ?? pendingWindowFrame ?? windowFrame,
+            sourceDefaultsRevision: MovieColorSpaceDefault.settingsRevision
         )
         let store = OCIOSettingsStore.shared
         if document.isExtraWindow {
@@ -1959,8 +1963,7 @@ struct DocumentContentView: View {
 
     /// Returns true for URL path extensions that AVFoundation can decode.
     private func isMovieURL(_ url: URL) -> Bool {
-        let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "avi", "mkv", "mxf", "dv"]
-        return videoExtensions.contains(url.pathExtension.lowercased())
+        MovieSource.isMovieFile(url)
     }
 
     /// Open `url` as a movie via AVFoundation.  Creates and owns a `MovieSource`,
