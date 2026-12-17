@@ -574,3 +574,39 @@ struct SpiMtxParserTests {
         #expect(abs(abs(s.yaw) - .pi) < 1e-4)
     }
 }
+
+
+// MARK: - .cc sniffing (CDL vs C++ source)
+
+@Suite struct CDLSnifferTests {
+    private func sniff(_ s: String) -> Bool { CDLSniffer.looksLikeCDL(Data(s.utf8)) }
+
+    @Test func detectsBareColorCorrection() {
+        #expect(sniff("<ColorCorrection id=\"shot_010\">\n  <SOPNode/>\n</ColorCorrection>\n"))
+        #expect(sniff("<colorcorrection>"))
+    }
+
+    @Test func detectsAfterDeclarationBOMWhitespaceAndComments() {
+        #expect(sniff("<?xml version=\"1.0\"?><ColorCorrection id=\"a\">"))
+        #expect(sniff("\u{FEFF}\n  <?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- graded in Resolve -->\n<!-- v2 -->\n<ColorCorrection>"))
+        #expect(sniff("\r\n\t<!DOCTYPE x>\n<ColorCorrectionCollection xmlns=\"urn:ASC:CDL:v1.01\">"))
+        #expect(sniff("<?xml version=\"1.0\"?>\n<ColorDecisionList>"))
+    }
+
+    @Test func rejectsCppSource() {
+        #expect(!sniff("#include <iostream>\n\nint main() { return 0; }\n"))
+        #expect(!sniff("// ColorCorrection helpers\nnamespace foo {\n}\n"))
+        #expect(!sniff("/* <ColorCorrection> in a comment */\nclass ColorCorrection {};\n"))
+        #expect(!sniff("namespace foo { struct Bar; }"))
+        #expect(!sniff(""))
+        #expect(!sniff("<?xml version=\"1.0\"?><Project/>"))
+    }
+
+    @Test func rejectsUnterminatedHeader() {
+        #expect(!sniff("<!-- never closed <ColorCorrection>"))
+    }
+
+    @Test func extensionsRoutedThroughCppSource() {
+        #expect(CDLSniffer.cppSourceExtensions == ["cc", "cpp", "cxx", "cp", "c++"])
+    }
+}

@@ -70,6 +70,21 @@ enum QLLUTPreviewFactory {
         }
     }
 
+    /// Files typed public.c-plus-plus-source (.cc .cpp .cxx .cp .c++): CDL XML, judged from
+    /// the first 1 KB, gets the CDL preview; anything else is shown as monospaced source.
+    static func makeCDLOrSourcePreview(for url: URL, frame: NSRect) -> Preview {
+        var head = Data()
+        if let handle = try? FileHandle(forReadingFrom: url) {
+            head = (try? handle.read(upToCount: CDLSniffer.sniffLength)) ?? Data()
+            try? handle.close()
+        }
+        if CDLSniffer.looksLikeCDL(head) {
+            return makePreview(for: url, format: .cc, frame: frame)
+        }
+        return Preview(view: QLSourceTextView(frame: frame, url: url),
+                       preferredSize: NSSize(width: 900, height: 700))
+    }
+
     private static func message(_ frame: NSRect, _ title: String, _ text: String, _ format: LUTFileFormat) -> Preview {
         Preview(view: QLLUTMessageView(frame: frame, title: title, message: text, detail: format.displayName),
                 preferredSize: NSSize(width: 640, height: 360))

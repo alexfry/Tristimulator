@@ -35,8 +35,17 @@ class PreviewViewController: NSViewController, QLPreviewingController {
     func preparePreviewOfFile(at url: URL, completionHandler handler: @escaping (Error?) -> Void) {
         // .cube / .spi1d / .cdl / .cc / .ccc / .spimtx: pure Swift parsers and
         // AppKit / Metal views, no OCIO. Anything else takes the EXR path below.
-        if let format = LUTFileFormat(url: url) {
-            let preview = QLLUTPreviewFactory.makePreview(for: url, format: format, frame: view.bounds)
+        let ext = url.pathExtension.lowercased()
+        let preview: QLLUTPreviewFactory.Preview?
+        if CDLSniffer.cppSourceExtensions.contains(ext) {
+            // public.c-plus-plus-source: an ASC .cc file, or real C++ source.
+            preview = QLLUTPreviewFactory.makeCDLOrSourcePreview(for: url, frame: view.bounds)
+        } else if let format = LUTFileFormat(url: url) {
+            preview = QLLUTPreviewFactory.makePreview(for: url, format: format, frame: view.bounds)
+        } else {
+            preview = nil
+        }
+        if let preview {
             fillsBounds = true
             preferredContentSize = preview.preferredSize
             preview.view.frame = view.bounds
