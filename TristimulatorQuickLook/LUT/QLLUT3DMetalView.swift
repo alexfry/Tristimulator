@@ -228,7 +228,11 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         else { return nil }
         desc.vertexFunction = pvfn
         desc.fragmentFunction = pffn
+        // Opaque points: blending off (with no discard and depth write on) keeps
+        // hardware hidden-surface removal and early-Z for the n³ point pass.
+        desc.colorAttachments[0].isBlendingEnabled = false
         guard let pointPSO = try? device.makeRenderPipelineState(descriptor: desc) else { return nil }
+        desc.colorAttachments[0].isBlendingEnabled = true
 
         guard let mvfn = library.makeFunction(name: "lut3DMeshVertex"),
               let mffn = library.makeFunction(name: "lut3DMeshFragment")
@@ -243,11 +247,11 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
             d.isDepthWriteEnabled = write
             return device.makeDepthStencilState(descriptor: d)
         }
-        // Draw order is reference box, then mesh, then points. The translucent box and
-        // mesh never write depth; the opaque points come last and write depth (lessEqual)
-        // so they sit cleanly over every line and nearer points occlude farther ones.
-        guard let pointDS = depth(.lessEqual, write: true),
-              let meshDS = depth(.lessEqual, write: false),
+        // Draw order is points, then mesh, then reference box. Opaque points write depth
+        // first; the translucent mesh tests with .less (no write), so lines behind a point
+        // are rejected early and line ends never overdraw the point at the same depth.
+        guard let pointDS = depth(.less, write: true),
+              let meshDS = depth(.less, write: false),
               let referenceDS = depth(.lessEqual, write: false)
         else { return nil }
 
@@ -436,12 +440,12 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         encoder.setVertexBytes(&mvp, length: MemoryLayout<simd_float4x4>.size, index: 1)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<QLLUT3DViewUniforms>.stride, index: 2)
 
-        // 1. Reference box and axes (translucent, depth tested, not written)
-        if let referenceBuffer, referenceCount > 0 {
-            encoder.setRenderPipelineState(pipeline)
-            encoder.setDepthStencilState(referenceDepth)
-            encoder.setVertexBuffer(referenceBuffer, offset: 0, index: 0)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: referenceCount)
+        // 1. Every cube sample as an opaque square point (depth tested and written)
+        if vertexCount > 0 {
+            encoder.setRenderPipelineState(pointPipeline)
+            encoder.setDepthStencilState(pointDepth)
+            encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: vertexCount)
         }
         // 2. Faint full-resolution mesh from the shared vertices (depth tested, not written)
         if let indexBuffer, indexCount > 0 {
@@ -451,12 +455,12 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
             encoder.drawIndexedPrimitives(type: .line, indexCount: indexCount, indexType: .uint32,
                                           indexBuffer: indexBuffer, indexBufferOffset: 0)
         }
-        // 3. Every cube sample as an opaque disc, last, so points sit on top of all lines
-        if vertexCount > 0 {
-            encoder.setRenderPipelineState(pointPipeline)
-            encoder.setDepthStencilState(pointDepth)
-            encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
-            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: vertexCount)
+        // 3. Reference box and axes (translucent, depth tested, not written)
+        if let referenceBuffer, referenceCount > 0 {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setDepthStencilState(referenceDepth)
+            encoder.setVertexBuffer(referenceBuffer, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: referenceCount)
         }
 
         encoder.endEncoding()

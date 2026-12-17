@@ -93,7 +93,7 @@ fragment float4 lut3DLineFragment(LUT3DLineOut in [[stage_in]]) {
 }
 
 // ---------------------------------------------------------------------------
-// Vertex points: opaque discs at the displayed lattice intersections.
+// Vertex points: opaque squares at every lattice sample.
 // ---------------------------------------------------------------------------
 
 struct LUT3DPoint {
@@ -126,29 +126,10 @@ vertex LUT3DPointOut lut3DPointVertex(
     return out;
 }
 
-struct LUT3DPointFrag {
-    float4 color [[color(0)]];
-    uint   mask  [[sample_mask]];
-};
-
-fragment LUT3DPointFrag lut3DPointFragment(
-    LUT3DPointOut in [[stage_in]],
-    float2 pc [[point_coord]]
-) {
-    // Opaque disc: fragments outside the circle are discarded so the quad's corners
-    // never write depth. The anti-aliased edge becomes an MSAA sample mask rather
-    // than alpha, so every written sample is fully opaque (colour and depth agree)
-    // and nearer points occlude farther ones cleanly after the resolve.
-    float d = length(pc - 0.5);
-    if (d > 0.5) discard_fragment();
-    float aa = max(fwidth(d), 1e-4);
-    float a = 1.0 - smoothstep(0.5 - aa, 0.5, d);
-    uint n = uint(clamp(round(a * 4.0), 0.0, 4.0));
-    if (n == 0u) discard_fragment();
-    LUT3DPointFrag out;
-    out.color = float4(in.color.rgb, 1.0);
-    out.mask = (1u << n) - 1u;
-    return out;
+// Opaque square points: no discard, no sample mask, no blending (the pipeline
+// disables it), so Apple GPUs keep hidden-surface removal and early-Z.
+fragment float4 lut3DPointFragment(LUT3DPointOut in [[stage_in]]) {
+    return float4(in.color.rgb, 1.0);
 }
 
 // ---------------------------------------------------------------------------
