@@ -9,6 +9,7 @@
 
 import Testing
 import Foundation
+import simd
 
 private func near(_ a: Float, _ b: Float, _ tol: Float = 1e-6) -> Bool { abs(a - b) <= tol }
 private func near(_ a: Double, _ b: Double, _ tol: Double = 1e-9) -> Bool { abs(a - b) <= tol }
@@ -509,5 +510,48 @@ struct SpiMtxParserTests {
 
     @Test func formatDetection() {
         #expect(LUTFileFormat(pathExtension: "SPI3D") == .spi3d)
+    }
+}
+
+
+// MARK: - 3D preview camera
+
+@Suite struct LUT3DCameraStateTests {
+    private func freshDefaults() -> UserDefaults {
+        let name = "LUT3DCameraStateTests.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name)!
+        d.removePersistentDomain(forName: name)
+        return d
+    }
+
+    @Test func missingSavedStateGivesDefaults() {
+        #expect(LUT3DCameraState.load(from: freshDefaults()) == .default)
+        #expect(LUT3DCameraState(propertyList: "garbage") == .default)
+    }
+
+    @Test func roundTripsThroughUserDefaults() {
+        let d = freshDefaults()
+        let cam = LUT3DCameraState(yaw: -1.25, pitch: 0.8, distance: 5.5, target: SIMD3(0.25, -0.5, 0.125))
+        cam.save(to: d)
+        #expect(LUT3DCameraState.load(from: d) == cam)
+    }
+
+    @Test func sanitisesNonFiniteAndOutOfRangeValues() {
+        let s = LUT3DCameraState(propertyList: ["yaw": Double.nan, "pitch": 9.0, "distance": 0.01,
+                                                "targetX": 30.0, "targetY": 0.0, "targetZ": 0.0])
+        #expect(s.yaw == LUT3DCameraState.defaultYaw)
+        #expect(s.pitch == LUT3DCameraState.pitchLimit)
+        #expect(s.distance == LUT3DCameraState.distanceRange.lowerBound)
+        #expect(abs(simd_length(s.target) - LUT3DCameraState.maxPan) < 1e-5)
+
+        let far = LUT3DCameraState(propertyList: ["distance": 1e9, "pitch": -9.0, "targetZ": Double.infinity])
+        #expect(far.distance == LUT3DCameraState.distanceRange.upperBound)
+        #expect(far.pitch == -LUT3DCameraState.pitchLimit)
+        #expect(far.target == .zero)
+    }
+
+    @Test func wrapsYaw() {
+        let s = LUT3DCameraState(yaw: 3 * .pi, pitch: 0, distance: 3, target: .zero).sanitized()
+        #expect(abs(abs(s.yaw) - .pi) < 1e-4)
     }
 }

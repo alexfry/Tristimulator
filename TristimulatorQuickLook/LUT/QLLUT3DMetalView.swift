@@ -168,16 +168,49 @@ enum QLLUT3DGeometry {
     }
 }
 
+// MARK: - Shared camera
+
+/// One camera for every 3D LUT preview, so rotation, pan and zoom carry over
+/// when arrowing between files. Reads and writes go to an in-memory copy; it is
+/// saved to UserDefaults (the extension's own container) at the end of a drag,
+/// on reset, and 0.25 s after the last scroll / pinch zoom, so the camera also
+/// survives Quick Look recycling the extension process.
+@MainActor
+enum QLLUT3DCameraStore {
+    private static var cached: LUT3DCameraState?
+    private static var pendingSave: DispatchWorkItem?
+
+    static var current: LUT3DCameraState {
+        get {
+            if let cached { return cached }
+            let loaded = LUT3DCameraState.load(from: .standard)
+            cached = loaded
+            return loaded
+        }
+        set { cached = newValue }
+    }
+
+    static func persistNow() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        current.save(to: .standard)
+    }
+
+    static func persistSoon(after delay: TimeInterval = 0.25) {
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { MainActor.assumeIsolated { persistNow() } }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+}
+
 // MARK: - Metal view
 
 final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
     static let fovY: Float = 35 * .pi / 180
-    static let defaultYaw: Float = 0.62
-    static let defaultPitch: Float = 0.42
-    static let defaultDistance: Float = 3.1
-    static let distanceRange: ClosedRange<Float> = 1.2...12
-    static let pitchLimit: Float = 1.45
-    static let maxPan: Float = 2
+    static let distanceRange = LUT3DCameraState.distanceRange
+    static let pitchLimit = LUT3DCameraState.pitchLimit
+    static let maxPan = LUT3DCameraState.maxPan
 
     private let commandQueue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState          // thick reference lines
@@ -196,10 +229,26 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
     private let pointSizePoints: Float
     private let meshAlpha: Float
 
-    private var yaw = QLLUT3DMetalView.defaultYaw
-    private var pitch = QLLUT3DMetalView.defaultPitch
-    private var distance = QLLUT3DMetalView.defaultDistance
-    private var target = SIMD3<Float>(repeating: 0)
+    /// Shared across previews (see QLLUT3DCameraStore); read at init so the first frame uses it.
+    private var camera = QLLUT3DCameraStore.current {
+        didSet { QLLUT3DCameraStore.current = camera }
+    }
+    private var yaw: Float {
+        get { camera.yaw }
+        set { camera.yaw = newValue }
+    }
+    private var pitch: Float {
+        get { camera.pitch }
+        set { camera.pitch = newValue }
+    }
+    private var distance: Float {
+        get { camera.distance }
+        set { camera.distance = newValue }
+    }
+    private var target: SIMD3<Float> {
+        get { camera.target }
+        set { camera.target = newValue }
+    }
     private var lastDragPoint: NSPoint?
 
     init?(frame: CGRect, device: MTLDevice, geometry: QLLUT3DGeometry.Built) {
@@ -305,10 +354,8 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
     override var mouseDownCanMoveWindow: Bool { false }
 
     func resetCamera() {
-        yaw = Self.defaultYaw
-        pitch = Self.defaultPitch
-        distance = Self.defaultDistance
-        target = .zero
+        camera = .default
+        QLLUT3DCameraStore.persistNow()
         needsDisplay = true
     }
 
@@ -350,6 +397,7 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
     }
 
     private func endDrag() {
+        if lastDragPoint != nil { QLLUT3DCameraStore.persistNow() }
         lastDragPoint = nil
         isPaused = true
         enableSetNeedsDisplay = true
@@ -377,6 +425,7 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
 
     private func zoom(by factor: Float) {
         distance = min(max(distance * factor, Self.distanceRange.lowerBound), Self.distanceRange.upperBound)
+        QLLUT3DCameraStore.persistSoon()
         needsDisplay = true
     }
 
