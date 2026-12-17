@@ -2,8 +2,9 @@
 //  QLLUT3DMetalView.swift
 //  TristimulatorQuickLook
 //
-//  3D LUT preview: the cube's output lattice drawn as opaque Metal points
-//  at the displayed lattice vertices over a 25% connecting mesh, with a
+//  3D LUT preview at full resolution: every cube sample is an opaque Metal
+//  point and every neighbouring pair a 25% mesh line (one shared vertex
+//  buffer, indexed .line primitives), with a
 //  faint reference box for the identity (the input domain), an
 //  orbit camera matching the 3D scopes (drag orbit, option/right-drag pan,
 //  scroll / pinch zoom, double-click reset) and a metadata overlay.
@@ -43,57 +44,71 @@ struct QLLUT3DPoint {
 // MARK: - Geometry
 
 enum QLLUT3DGeometry {
+    /// Vertex point diameter in points; denser cubes get smaller points so they don't merge.
+    static func pointSize(forSize n: Int) -> Float {
+        if n >= 65 { return 1.5 }
+        if n >= 33 { return 2.25 }
+        if n > 17 { return 2.75 }
+        return 3.25
+    }
+
     struct Built {
-        var lattice: [QLLUT3DLine]
+        /// One vertex per cube sample (n³), shared by the point pass and the indexed mesh.
+        var vertexBuffer: MTLBuffer
+        var vertexCount: Int
+        /// UInt32 index pairs for .line: every neighbour along R, G and B (up to 3·n²·(n−1) segments).
+        var indexBuffer: MTLBuffer?
+        var indexCount: Int
         var reference: [QLLUT3DLine]
         /// Maps LUT output space into a ~unit box centred on the origin.
         var modelMatrix: simd_float4x4
-        var linesPerAxis: Int
-        /// One opaque point per displayed lattice vertex.
-        var points: [QLLUT3DPoint]
+        var pointSize: Float
+        var byteCount: Int { vertexBuffer.length + (indexBuffer?.length ?? 0) }
     }
 
-    static func build(_ cube: LUT3DTable) -> Built {
+    /// Full resolution: every sample is a point and every neighbouring pair is a mesh segment.
+    static func build(_ cube: LUT3DTable, device: MTLDevice) -> Built? {
         let n = cube.size
-        let idx = LUT3DTable.latticeLineIndices(forSize: n)
+        let count = cube.values.count
+        guard n > 0, count == n * n * n,
+              let vertexBuffer = device.makeBuffer(length: count * MemoryLayout<QLLUT3DPoint>.stride,
+                                                   options: .storageModeShared)
+        else { return nil }
         let zero = SIMD3<Float>(repeating: 0), one = SIMD3<Float>(repeating: 1)
-        let meshAlpha: Float = 0.25
 
-        var lattice: [QLLUT3DLine] = []
-        lattice.reserveCapacity(3 * idx.count * idx.count * max(n - 1, 0))
-        func finite(_ v: SIMD3<Float>) -> Bool { v.x.isFinite && v.y.isFinite && v.z.isFinite }
-        func segment(_ u: SIMD3<Float>, _ v: SIMD3<Float>) {
-            guard finite(u), finite(v) else { return }
-            lattice.append(QLLUT3DLine(a: SIMD4(u, 1), b: SIMD4(v, 1),
-                                       colorA: SIMD4(u.clamped(lowerBound: zero, upperBound: one), meshAlpha),
-                                       colorB: SIMD4(v.clamped(lowerBound: zero, upperBound: one), meshAlpha),
-                                       params: SIMD4(1.25, 0, 0, 0)))
+        // Written straight into the Metal buffers, so a 65³ cube needs no second CPU copy.
+        let verts = vertexBuffer.contents().bindMemory(to: QLLUT3DPoint.self, capacity: count)
+        for i in 0..<count {
+            let v = cube.values[i]
+            let ok = v.x.isFinite && v.y.isFinite && v.z.isFinite
+            // w = 0 marks a non-finite sample; the point shader culls it and no segment uses it.
+            verts[i] = QLLUT3DPoint(position: ok ? SIMD4(v, 1) : SIMD4(0, 0, 0, 0),
+                                    color: ok ? SIMD4(v.clamped(lowerBound: zero, upperBound: one), 1) : SIMD4(0, 0, 0, 0))
         }
-        // Each drawn grid line follows every cube sample along its axis, so curvature is exact.
-        if n > 1 {
-            for j in idx {
-                for k in idx {
-                    for i in 0..<(n - 1) {
-                        segment(cube[r: i, g: j, b: k], cube[r: i + 1, g: j, b: k])   // along R
-                        segment(cube[r: j, g: i, b: k], cube[r: j, g: i + 1, b: k])   // along G
-                        segment(cube[r: j, g: k, b: i], cube[r: j, g: k, b: i + 1])   // along B
+
+        let maxIndices = n > 1 ? 3 * n * n * (n - 1) * 2 : 0
+        var indexBuffer: MTLBuffer?
+        var indexCount = 0
+        if maxIndices > 0,
+           let buffer = device.makeBuffer(length: maxIndices * MemoryLayout<UInt32>.stride, options: .storageModeShared) {
+            let idx = buffer.contents().bindMemory(to: UInt32.self, capacity: maxIndices)
+            func segment(_ a: Int, _ b: Int) {
+                guard verts[a].position.w != 0, verts[b].position.w != 0 else { return }
+                idx[indexCount] = UInt32(a)
+                idx[indexCount + 1] = UInt32(b)
+                indexCount += 2
+            }
+            for b in 0..<n {
+                for g in 0..<n {
+                    for r in 0..<n {
+                        let i = r + n * (g + n * b)          // .cube order: red fastest
+                        if r + 1 < n { segment(i, i + 1) }          // along R
+                        if g + 1 < n { segment(i, i + n) }          // along G
+                        if b + 1 < n { segment(i, i + n * n) }      // along B
                     }
                 }
             }
-        }
-
-        // Vertex points at every displayed lattice intersection, full-brightness output RGB.
-        var points: [QLLUT3DPoint] = []
-        points.reserveCapacity(idx.count * idx.count * idx.count)
-        for bi in idx {
-            for gi in idx {
-                for ri in idx {
-                    let v = cube[r: ri, g: gi, b: bi]
-                    guard finite(v) else { continue }
-                    points.append(QLLUT3DPoint(position: SIMD4(v, 1),
-                                               color: SIMD4(v.clamped(lowerBound: zero, upperBound: one), 1)))
-                }
-            }
+            indexBuffer = buffer
         }
 
         // Reference: the input domain box, i.e. where an identity LUT's lattice would sit.
@@ -134,8 +149,10 @@ enum QLLUT3DGeometry {
         model.columns.2.z = s
         model.columns.3 = SIMD4(-center * s, 1)
 
-        return Built(lattice: lattice, reference: reference, modelMatrix: model, linesPerAxis: idx.count,
-                     points: points)
+        return Built(vertexBuffer: vertexBuffer, vertexCount: count,
+                     indexBuffer: indexBuffer, indexCount: indexCount,
+                     reference: reference, modelMatrix: model,
+                     pointSize: pointSize(forSize: n))
     }
 }
 
@@ -151,18 +168,20 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
     static let maxPan: Float = 2
 
     private let commandQueue: MTLCommandQueue
-    private let pipeline: MTLRenderPipelineState
+    private let pipeline: MTLRenderPipelineState          // thick reference lines
     private let pointPipeline: MTLRenderPipelineState
+    private let meshPipeline: MTLRenderPipelineState
     private let pointDepth: MTLDepthStencilState
-    private let pointBuffer: MTLBuffer?
-    private let pointCount: Int
-    private let latticeDepth: MTLDepthStencilState
+    private let meshDepth: MTLDepthStencilState
     private let referenceDepth: MTLDepthStencilState
-    private let latticeBuffer: MTLBuffer?
-    private let latticeCount: Int
+    private let vertexBuffer: MTLBuffer
+    private let vertexCount: Int
+    private let indexBuffer: MTLBuffer?
+    private let indexCount: Int
     private let referenceBuffer: MTLBuffer?
     private let referenceCount: Int
     private let modelMatrix: simd_float4x4
+    private let pointSizePoints: Float
 
     private var yaw = QLLUT3DMetalView.defaultYaw
     private var pitch = QLLUT3DMetalView.defaultPitch
@@ -198,6 +217,13 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         desc.fragmentFunction = pffn
         guard let pointPSO = try? device.makeRenderPipelineState(descriptor: desc) else { return nil }
 
+        guard let mvfn = library.makeFunction(name: "lut3DMeshVertex"),
+              let mffn = library.makeFunction(name: "lut3DMeshFragment")
+        else { return nil }
+        desc.vertexFunction = mvfn
+        desc.fragmentFunction = mffn
+        guard let meshPSO = try? device.makeRenderPipelineState(descriptor: desc) else { return nil }
+
         func depth(_ compare: MTLCompareFunction, write: Bool) -> MTLDepthStencilState? {
             let d = MTLDepthStencilDescriptor()
             d.depthCompareFunction = compare
@@ -207,31 +233,28 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         // Points are opaque and write depth; the 25% mesh and the reference box
         // test against it without writing, so translucent lines never punch holes.
         guard let pointDS = depth(.less, write: true),
-              let latticeDS = depth(.lessEqual, write: false),
+              let meshDS = depth(.lessEqual, write: false),
               let referenceDS = depth(.lessEqual, write: false)
         else { return nil }
 
-        let stride = MemoryLayout<QLLUT3DLine>.stride
         commandQueue = queue
         pipeline = pso
         pointPipeline = pointPSO
+        meshPipeline = meshPSO
         pointDepth = pointDS
-        latticeDepth = latticeDS
+        meshDepth = meshDS
         referenceDepth = referenceDS
-        latticeCount = geometry.lattice.count
-        latticeBuffer = latticeCount > 0
-            ? device.makeBuffer(bytes: geometry.lattice, length: stride * latticeCount, options: .storageModeShared)
-            : nil
+        vertexBuffer = geometry.vertexBuffer
+        vertexCount = geometry.vertexCount
+        indexBuffer = geometry.indexBuffer
+        indexCount = geometry.indexCount
         referenceCount = geometry.reference.count
         referenceBuffer = referenceCount > 0
-            ? device.makeBuffer(bytes: geometry.reference, length: stride * referenceCount, options: .storageModeShared)
-            : nil
-        modelMatrix = geometry.modelMatrix
-        pointCount = geometry.points.count
-        pointBuffer = pointCount > 0
-            ? device.makeBuffer(bytes: geometry.points, length: MemoryLayout<QLLUT3DPoint>.stride * pointCount,
+            ? device.makeBuffer(bytes: geometry.reference, length: MemoryLayout<QLLUT3DLine>.stride * referenceCount,
                                 options: .storageModeShared)
             : nil
+        modelMatrix = geometry.modelMatrix
+        pointSizePoints = geometry.pointSize
 
         super.init(frame: frame, device: device)
 
@@ -390,29 +413,31 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         let boxColor: SIMD4<Float> = dark ? SIMD4(1, 1, 1, 0.22) : SIMD4(0, 0, 0, 0.28)
         var uniforms = QLLUT3DViewUniforms(viewportSize: SIMD2(Float(size.width), Float(size.height)),
                                            pointScale: Float(window?.backingScaleFactor ?? 2),
-                                           pointSize: 3.25,
+                                           pointSize: pointSizePoints,
                                            boxColor: boxColor)
 
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&mvp, length: MemoryLayout<simd_float4x4>.size, index: 1)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<QLLUT3DViewUniforms>.stride, index: 2)
 
-        // 1. Vertex points (opaque, depth tested and written)
-        if let pointBuffer, pointCount > 0 {
+        // 1. Every cube sample as an opaque point (depth tested and written)
+        if vertexCount > 0 {
             encoder.setRenderPipelineState(pointPipeline)
             encoder.setDepthStencilState(pointDepth)
-            encoder.setVertexBuffer(pointBuffer, offset: 0, index: 0)
-            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: pointCount)
-            encoder.setRenderPipelineState(pipeline)
+            encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: vertexCount)
         }
-        // 2. Connecting mesh at 25% (depth tested, not written)
-        if let latticeBuffer, latticeCount > 0 {
-            encoder.setDepthStencilState(latticeDepth)
-            encoder.setVertexBuffer(latticeBuffer, offset: 0, index: 0)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: latticeCount)
+        // 2. Full-resolution mesh at 25% from the same vertices (depth tested, not written)
+        if let indexBuffer, indexCount > 0 {
+            encoder.setRenderPipelineState(meshPipeline)
+            encoder.setDepthStencilState(meshDepth)
+            encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
+            encoder.drawIndexedPrimitives(type: .line, indexCount: indexCount, indexType: .uint32,
+                                          indexBuffer: indexBuffer, indexBufferOffset: 0)
         }
         // 3. Reference box and axes (depth tested, not written)
         if let referenceBuffer, referenceCount > 0 {
+            encoder.setRenderPipelineState(pipeline)
             encoder.setDepthStencilState(referenceDepth)
             encoder.setVertexBuffer(referenceBuffer, offset: 0, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: referenceCount)
@@ -524,13 +549,6 @@ final class QLLUT3DOverlayView: NSView {
             y += 15
         }
 
-        // Axis key, bottom-left.
-        var x: CGFloat = 14
-        for (c, label) in ["R → x", "G → y", "B → z"].enumerated() {
-            x += QLText.draw(label, at: NSPoint(x: x, y: bounds.height - 24), font: QLLUTStyle.mono(10, .medium),
-                             color: QLLUTStyle.channel(c)).width + 10
-        }
-
         // Shaper inset, bottom-right.
         if let shaper, let shaperPlot, bounds.width > 420, bounds.height > 260 {
             let inset = NSRect(x: bounds.width - 222, y: bounds.height - 162, width: 210, height: 150)
@@ -553,16 +571,13 @@ final class QLLUT3DOverlayView: NSView {
 final class QLLUT3DPreviewView: NSView {
     init?(frame: NSRect, cube: LUT3DTable, shaper: LUT1DTable?, title: String, fileName: String) {
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
-        let geometry = QLLUT3DGeometry.build(cube)
+        guard let geometry = QLLUT3DGeometry.build(cube, device: device) else { return nil }
         let local = NSRect(origin: .zero, size: frame.size)
         guard let metalView = QLLUT3DMetalView(frame: local, device: device, geometry: geometry) else { return nil }
 
         let n = cube.size
         var lines: [String] = []
-        let lattice = geometry.linesPerAxis == n
-            ? "every sample"
-            : "\(geometry.linesPerAxis)×\(geometry.linesPerAxis)×\(geometry.linesPerAxis) lattice, exact along lines"
-        lines.append("3D LUT  \(n)×\(n)×\(n)  ·  \(lattice)")
+        lines.append("3D LUT  \(n)×\(n)×\(n)  ·  full resolution")
         let lo = cube.domainMin, hi = cube.domainMax
         if lo.x == lo.y && lo.y == lo.z && hi.x == hi.y && hi.y == hi.z {
             lines.append("Domain      " + QLLUTStyle.range(Double(lo.x), Double(hi.x)))
@@ -582,7 +597,7 @@ final class QLLUT3DPreviewView: NSView {
         metalView.autoresizingMask = [.width, .height]
         addSubview(metalView)
         let overlay = QLLUT3DOverlayView(frame: local, title: title,
-                                         subtitle: title == fileName ? nil : fileName,
+                                         subtitle: nil,   // Quick Look's title bar already shows the file name
                                          lines: lines, shaper: shaper)
         overlay.autoresizingMask = [.width, .height]
         addSubview(overlay)

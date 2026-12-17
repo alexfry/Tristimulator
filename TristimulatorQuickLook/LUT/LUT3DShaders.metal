@@ -113,6 +113,12 @@ vertex LUT3DPointOut lut3DPointVertex(
     constant LUT3DViewUniforms& u      [[buffer(2)]]
 ) {
     LUT3DPointOut out;
+    if (points[vid].position.w == 0.0) {          // non-finite sample: cull
+        out.position = float4(0.0, 0.0, -1.0, 1.0);
+        out.color = float4(0.0);
+        out.size = 1.0;
+        return out;
+    }
     out.position = mvp * float4(points[vid].position.xyz, 1.0);
     out.color    = points[vid].color;
     out.size     = u.pointSize * u.pointScale;
@@ -128,4 +134,31 @@ fragment float4 lut3DPointFragment(
     float aa = max(fwidth(d), 1e-4);
     float a = 1.0 - smoothstep(0.5 - aa, 0.5, d);
     return float4(in.color.rgb * a, a);   // premultiplied
+}
+
+// ---------------------------------------------------------------------------
+// Mesh: indexed 1-pixel .line primitives between neighbouring samples, drawn
+// from the same vertex buffer as the points, at 25% opacity.
+// ---------------------------------------------------------------------------
+
+constant float kMeshAlpha = 0.25;
+
+struct LUT3DMeshOut {
+    float4 position [[position]];
+    float4 color;
+};
+
+vertex LUT3DMeshOut lut3DMeshVertex(
+    uint vid [[vertex_id]],
+    const device LUT3DPoint* points    [[buffer(0)]],
+    constant float4x4& mvp             [[buffer(1)]]
+) {
+    LUT3DMeshOut out;
+    out.position = mvp * float4(points[vid].position.xyz, 1.0);
+    out.color    = float4(points[vid].color.rgb, kMeshAlpha);
+    return out;
+}
+
+fragment float4 lut3DMeshFragment(LUT3DMeshOut in [[stage_in]]) {
+    return float4(in.color.rgb * in.color.a, in.color.a);   // premultiplied
 }
