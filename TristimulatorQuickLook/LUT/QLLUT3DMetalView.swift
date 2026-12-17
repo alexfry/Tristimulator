@@ -2,8 +2,9 @@
 //  QLLUT3DMetalView.swift
 //  TristimulatorQuickLook
 //
-//  3D LUT preview: the cube's output lattice drawn as a Metal wireframe,
-//  with a faint reference box for the identity (the input domain), an
+//  3D LUT preview: the cube's output lattice drawn as opaque Metal points
+//  at the displayed lattice vertices over a 25% connecting mesh, with a
+//  faint reference box for the identity (the input domain), an
 //  orbit camera matching the 3D scopes (drag orbit, option/right-drag pan,
 //  scroll / pinch zoom, double-click reset) and a metadata overlay.
 //
@@ -30,7 +31,12 @@ struct QLLUT3DLine {
 struct QLLUT3DViewUniforms {
     var viewportSize: SIMD2<Float>
     var pointScale: Float
-    var padding: Float = 0
+    var pointSize: Float = 0     // vertex point diameter in points
+}
+
+struct QLLUT3DPoint {
+    var position: SIMD4<Float>
+    var color: SIMD4<Float>
 }
 
 // MARK: - Geometry
@@ -42,12 +48,15 @@ enum QLLUT3DGeometry {
         /// Maps LUT output space into a ~unit box centred on the origin.
         var modelMatrix: simd_float4x4
         var linesPerAxis: Int
+        /// One opaque point per displayed lattice vertex.
+        var points: [QLLUT3DPoint]
     }
 
     static func build(_ cube: LUT3DTable) -> Built {
         let n = cube.size
         let idx = LUT3DTable.latticeLineIndices(forSize: n)
         let zero = SIMD3<Float>(repeating: 0), one = SIMD3<Float>(repeating: 1)
+        let meshAlpha: Float = 0.25
 
         var lattice: [QLLUT3DLine] = []
         lattice.reserveCapacity(3 * idx.count * idx.count * max(n - 1, 0))
@@ -55,8 +64,8 @@ enum QLLUT3DGeometry {
         func segment(_ u: SIMD3<Float>, _ v: SIMD3<Float>) {
             guard finite(u), finite(v) else { return }
             lattice.append(QLLUT3DLine(a: SIMD4(u, 1), b: SIMD4(v, 1),
-                                       colorA: SIMD4(u.clamped(lowerBound: zero, upperBound: one), 1),
-                                       colorB: SIMD4(v.clamped(lowerBound: zero, upperBound: one), 1),
+                                       colorA: SIMD4(u.clamped(lowerBound: zero, upperBound: one), meshAlpha),
+                                       colorB: SIMD4(v.clamped(lowerBound: zero, upperBound: one), meshAlpha),
                                        params: SIMD4(1.25, 0, 0, 0)))
         }
         // Each drawn grid line follows every cube sample along its axis, so curvature is exact.
@@ -68,6 +77,20 @@ enum QLLUT3DGeometry {
                         segment(cube[r: j, g: i, b: k], cube[r: j, g: i + 1, b: k])   // along G
                         segment(cube[r: j, g: k, b: i], cube[r: j, g: k, b: i + 1])   // along B
                     }
+                }
+            }
+        }
+
+        // Vertex points at every displayed lattice intersection, full-brightness output RGB.
+        var points: [QLLUT3DPoint] = []
+        points.reserveCapacity(idx.count * idx.count * idx.count)
+        for bi in idx {
+            for gi in idx {
+                for ri in idx {
+                    let v = cube[r: ri, g: gi, b: bi]
+                    guard finite(v) else { continue }
+                    points.append(QLLUT3DPoint(position: SIMD4(v, 1),
+                                               color: SIMD4(v.clamped(lowerBound: zero, upperBound: one), 1)))
                 }
             }
         }
@@ -110,7 +133,8 @@ enum QLLUT3DGeometry {
         model.columns.2.z = s
         model.columns.3 = SIMD4(-center * s, 1)
 
-        return Built(lattice: lattice, reference: reference, modelMatrix: model, linesPerAxis: idx.count)
+        return Built(lattice: lattice, reference: reference, modelMatrix: model, linesPerAxis: idx.count,
+                     points: points)
     }
 }
 
@@ -127,6 +151,10 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
 
     private let commandQueue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    private let pointPipeline: MTLRenderPipelineState
+    private let pointDepth: MTLDepthStencilState
+    private let pointBuffer: MTLBuffer?
+    private let pointCount: Int
     private let latticeDepth: MTLDepthStencilState
     private let referenceDepth: MTLDepthStencilState
     private let latticeBuffer: MTLBuffer?
@@ -162,19 +190,31 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         desc.depthAttachmentPixelFormat = .depth32Float
         guard let pso = try? device.makeRenderPipelineState(descriptor: desc) else { return nil }
 
+        guard let pvfn = library.makeFunction(name: "lut3DPointVertex"),
+              let pffn = library.makeFunction(name: "lut3DPointFragment")
+        else { return nil }
+        desc.vertexFunction = pvfn
+        desc.fragmentFunction = pffn
+        guard let pointPSO = try? device.makeRenderPipelineState(descriptor: desc) else { return nil }
+
         func depth(_ compare: MTLCompareFunction, write: Bool) -> MTLDepthStencilState? {
             let d = MTLDepthStencilDescriptor()
             d.depthCompareFunction = compare
             d.isDepthWriteEnabled = write
             return device.makeDepthStencilState(descriptor: d)
         }
-        guard let latticeDS = depth(.less, write: true),
+        // Points are opaque and write depth; the 25% mesh and the reference box
+        // test against it without writing, so translucent lines never punch holes.
+        guard let pointDS = depth(.less, write: true),
+              let latticeDS = depth(.lessEqual, write: false),
               let referenceDS = depth(.lessEqual, write: false)
         else { return nil }
 
         let stride = MemoryLayout<QLLUT3DLine>.stride
         commandQueue = queue
         pipeline = pso
+        pointPipeline = pointPSO
+        pointDepth = pointDS
         latticeDepth = latticeDS
         referenceDepth = referenceDS
         latticeCount = geometry.lattice.count
@@ -186,6 +226,11 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
             ? device.makeBuffer(bytes: geometry.reference, length: stride * referenceCount, options: .storageModeShared)
             : nil
         modelMatrix = geometry.modelMatrix
+        pointCount = geometry.points.count
+        pointBuffer = pointCount > 0
+            ? device.makeBuffer(bytes: geometry.points, length: MemoryLayout<QLLUT3DPoint>.stride * pointCount,
+                                options: .storageModeShared)
+            : nil
 
         super.init(frame: frame, device: device)
 
@@ -329,19 +374,28 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         let aspect = Float(size.width / max(size.height, 1))
         var mvp = viewProjection(aspect: aspect) * modelMatrix
         var uniforms = QLLUT3DViewUniforms(viewportSize: SIMD2(Float(size.width), Float(size.height)),
-                                           pointScale: Float(window?.backingScaleFactor ?? 2))
+                                           pointScale: Float(window?.backingScaleFactor ?? 2),
+                                           pointSize: 3.25)
 
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&mvp, length: MemoryLayout<simd_float4x4>.size, index: 1)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<QLLUT3DViewUniforms>.stride, index: 2)
 
-        // 1. Lattice (depth tested and written)
+        // 1. Vertex points (opaque, depth tested and written)
+        if let pointBuffer, pointCount > 0 {
+            encoder.setRenderPipelineState(pointPipeline)
+            encoder.setDepthStencilState(pointDepth)
+            encoder.setVertexBuffer(pointBuffer, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: pointCount)
+            encoder.setRenderPipelineState(pipeline)
+        }
+        // 2. Connecting mesh at 25% (depth tested, not written)
         if let latticeBuffer, latticeCount > 0 {
             encoder.setDepthStencilState(latticeDepth)
             encoder.setVertexBuffer(latticeBuffer, offset: 0, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: latticeCount)
         }
-        // 2. Reference box and axes (depth tested, not written)
+        // 3. Reference box and axes (depth tested, not written)
         if let referenceBuffer, referenceCount > 0 {
             encoder.setDepthStencilState(referenceDepth)
             encoder.setVertexBuffer(referenceBuffer, offset: 0, index: 0)

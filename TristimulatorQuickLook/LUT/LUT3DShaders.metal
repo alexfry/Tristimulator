@@ -2,7 +2,8 @@
 //  LUT3DShaders.metal
 //  TristimulatorQuickLook
 //
-//  Wireframe lattice for the 3D LUT Quick Look preview (QLLUT3DMetalView).
+//  Lattice for the 3D LUT Quick Look preview (QLLUT3DMetalView): opaque
+//  anti-aliased points at the lattice vertices plus the connecting mesh.
 //  Same approach as Scope3D.metal's marker lines: one instance per segment,
 //  expanded to a 4-vertex triangle strip perpendicular to the projected
 //  segment in screen space, with near-plane clipping. Colours interpolate
@@ -23,7 +24,7 @@ struct LUT3DLine {
 struct LUT3DViewUniforms {
     float2 viewportSize;   // drawable size in pixels
     float  pointScale;     // backing scale factor (points → pixels)
-    float  padding;
+    float  pointSize;      // vertex point diameter in points
 };
 
 struct LUT3DLineOut {
@@ -87,4 +88,43 @@ vertex LUT3DLineOut lut3DLineVertex(
 fragment float4 lut3DLineFragment(LUT3DLineOut in [[stage_in]]) {
     // Premultiplied output (pipeline blends one / oneMinusSourceAlpha).
     return float4(in.color.rgb * in.color.a, in.color.a);
+}
+
+// ---------------------------------------------------------------------------
+// Vertex points: opaque discs at the displayed lattice intersections.
+// ---------------------------------------------------------------------------
+
+struct LUT3DPoint {
+    float4 position;   // xyz (LUT output space)
+    float4 color;      // straight RGBA
+};
+
+struct LUT3DPointOut {
+    float4 position [[position]];
+    float4 color;
+    float  size [[point_size]];
+};
+
+vertex LUT3DPointOut lut3DPointVertex(
+    uint vid [[vertex_id]],
+    const device LUT3DPoint* points    [[buffer(0)]],
+    constant float4x4& mvp             [[buffer(1)]],
+    constant LUT3DViewUniforms& u      [[buffer(2)]]
+) {
+    LUT3DPointOut out;
+    out.position = mvp * float4(points[vid].position.xyz, 1.0);
+    out.color    = points[vid].color;
+    out.size     = u.pointSize * u.pointScale;
+    return out;
+}
+
+fragment float4 lut3DPointFragment(
+    LUT3DPointOut in [[stage_in]],
+    float2 pc [[point_coord]]
+) {
+    float d = length(pc - 0.5);
+    if (d > 0.5) discard_fragment();
+    float aa = max(fwidth(d), 1e-4);
+    float a = 1.0 - smoothstep(0.5 - aa, 0.5, d);
+    return float4(in.color.rgb * a, a);   // premultiplied
 }
