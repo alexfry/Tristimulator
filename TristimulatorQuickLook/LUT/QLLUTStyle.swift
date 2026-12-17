@@ -9,24 +9,37 @@
 import AppKit
 
 enum QLLUTStyle {
-    static let background    = NSColor(srgbRed: 0.075, green: 0.078, blue: 0.086, alpha: 1)
-    static let panel         = NSColor(srgbRed: 0.115, green: 0.120, blue: 0.132, alpha: 1)
-    static let plotBackground = NSColor(srgbRed: 0.095, green: 0.099, blue: 0.108, alpha: 1)
-    static let panelStroke   = NSColor(white: 1, alpha: 0.08)
-    static let grid          = NSColor(white: 1, alpha: 0.06)
-    static let gridMajor     = NSColor(white: 1, alpha: 0.16)
-    static let identity      = NSColor(white: 1, alpha: 0.32)
-    static let text          = NSColor(white: 0.93, alpha: 1)
-    static let secondaryText = NSColor(white: 0.64, alpha: 1)
-    static let tertiaryText  = NSColor(white: 0.44, alpha: 1)
-    static let overlayFill   = NSColor(white: 0, alpha: 0.45)
+    // Dynamic colours: the previews draw on a transparent canvas, so they have to
+    // read on light and dark Finder / Quick Look backgrounds alike. They resolve
+    // against the view's appearance at draw time.
+    static let panel          = NSColor.labelColor.withAlphaComponent(0.05)
+    static let plotBackground = NSColor.labelColor.withAlphaComponent(0.035)
+    static let panelStroke    = NSColor.labelColor.withAlphaComponent(0.10)
+    static let grid           = NSColor.labelColor.withAlphaComponent(0.07)
+    static let gridMajor      = NSColor.labelColor.withAlphaComponent(0.18)
+    static let identity       = NSColor.labelColor.withAlphaComponent(0.35)
+    static let text           = NSColor.labelColor
+    static let secondaryText  = NSColor.secondaryLabelColor
+    static let tertiaryText   = NSColor.tertiaryLabelColor
+    static let overlayFill    = NSColor.windowBackgroundColor.withAlphaComponent(0.62)
 
     static let red     = NSColor(srgbRed: 1.00, green: 0.36, blue: 0.34, alpha: 1)
     static let green   = NSColor(srgbRed: 0.38, green: 0.88, blue: 0.42, alpha: 1)
     static let blue    = NSColor(srgbRed: 0.38, green: 0.58, blue: 1.00, alpha: 1)
-    static let neutral = NSColor(white: 0.92, alpha: 1)
+    static let neutral = NSColor.labelColor
     static let boost   = NSColor(srgbRed: 1.00, green: 0.66, blue: 0.28, alpha: 1)
     static let cut     = NSColor(srgbRed: 0.45, green: 0.68, blue: 1.00, alpha: 1)
+
+    /// Finder's column / inspector preview pane (roughly 200-320 pt wide) rather than
+    /// the Space-bar Quick Look panel, which opens at the preview's preferredContentSize.
+    static func isCompact(_ size: NSSize) -> Bool {
+        size.width < 420 || size.height < 340
+    }
+
+    /// True when the appearance currently being drawn is dark.
+    static var drawingIsDark: Bool {
+        NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
 
     static func channel(_ c: Int) -> NSColor {
         switch c {
@@ -144,11 +157,14 @@ final class QLLUTMessageView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { false }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true    // compact / full layout depends on size
+    }
 
     override func draw(_ dirtyRect: NSRect) {
-        QLLUTStyle.background.setFill()
-        bounds.fill()
         let w = min(bounds.width - 40, 560)
         let x = (bounds.width - w) / 2
         let y = max(bounds.height / 2 - 48, 16)

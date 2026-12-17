@@ -23,11 +23,18 @@ final class QLSpiMtxView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { false }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true    // compact / full layout depends on size
+    }
 
     override func draw(_ dirtyRect: NSRect) {
-        QLLUTStyle.background.setFill()
-        bounds.fill()
+        if QLLUTStyle.isCompact(bounds.size) {
+            drawCompact()
+            return
+        }
 
         let cardW = min(bounds.width - 40, 640)
         let cardH = min(bounds.height - 40, 372)
@@ -61,7 +68,7 @@ final class QLSpiMtxView: NSView {
             for c in 0..<3 {
                 let v = matrix.rows[r][c]
                 if r == c {
-                    NSColor(white: 1, alpha: 0.05).setFill()
+                    NSColor.labelColor.withAlphaComponent(0.05).setFill()
                     NSBezierPath(roundedRect: NSRect(x: colRight(c) - colW + 10, y: y - 2, width: colW - 6, height: 20),
                                  xRadius: 4, yRadius: 4).fill()
                 }
@@ -72,7 +79,7 @@ final class QLSpiMtxView: NSView {
             y += 24
         }
         // Divider between the 3×3 and the offset column.
-        NSColor(white: 1, alpha: 0.12).setFill()
+        NSColor.labelColor.withAlphaComponent(0.12).setFill()
         NSRect(x: colRight(2) + 12, y: gridTop - 4, width: 1, height: 3 * 24).fill()
         QLText.drawRight("raw " + (0..<3).map { QLLUTStyle.axisLabel(matrix.rawOffset[$0]) }.joined(separator: " "),
                          rightX: colRight(3), y: y, font: QLLUTStyle.mono(9.5), color: QLLUTStyle.tertiaryText)
@@ -84,7 +91,7 @@ final class QLSpiMtxView: NSView {
             let f = QLLUTStyle.mono(10.5)
             let w = QLText.size(text, f).width + 16
             let r = NSRect(x: chipX, y: y, width: w, height: 20)
-            QLLUTStyle.roundedPanel(r, radius: 10, fill: NSColor(white: 1, alpha: 0.05), stroke: NSColor(white: 1, alpha: 0.10))
+            QLLUTStyle.roundedPanel(r, radius: 10, fill: NSColor.labelColor.withAlphaComponent(0.05), stroke: NSColor.labelColor.withAlphaComponent(0.10))
             QLText.draw(text, at: NSPoint(x: r.minX + 8, y: r.minY + 3), font: f, color: color)
             chipX += w + 8
         }
@@ -110,11 +117,29 @@ final class QLSpiMtxView: NSView {
             NSRect(x: sx, y: y, width: half, height: 30).fill()
             QLLUTStyle.color(out).setFill()
             NSRect(x: sx + half, y: y, width: half, height: 30).fill()
-            NSColor(white: 1, alpha: 0.12).setStroke()
+            NSColor.labelColor.withAlphaComponent(0.12).setStroke()
             NSBezierPath(rect: NSRect(x: sx + 0.5, y: y + 0.5, width: swW - 1, height: 29)).stroke()
             QLText.draw("\(item.0) →", at: NSPoint(x: sx, y: y + 34), font: QLLUTStyle.mono(10, .semibold), color: QLLUTStyle.secondaryText)
             QLText.draw([out.x, out.y, out.z].map { QLLUTStyle.number($0, digits: 3) }.joined(separator: " "),
                         in: NSRect(x: sx, y: y + 48, width: swW, height: 13), font: QLLUTStyle.mono(9.5), color: QLLUTStyle.tertiaryText)
+        }
+    }
+
+    /// Finder's preview pane: the matrix and offset only.
+    private func drawCompact() {
+        let m: CGFloat = 8
+        QLText.draw(fileName, in: NSRect(x: m, y: 6, width: bounds.width - 2 * m, height: 16),
+                    font: QLLUTStyle.ui(11, .semibold), color: QLLUTStyle.text)
+        let font = QLLUTStyle.mono(9.5)
+        let colW = (bounds.width - 2 * m) / 4
+        var y: CGFloat = 30
+        for r in 0..<3 {
+            for c in 0..<4 {
+                let v = c < 3 ? matrix.rows[r][c] : matrix.offset[r]
+                QLText.drawRight(QLLUTStyle.number(v, digits: 4), rightX: m + CGFloat(c + 1) * colW, y: y, font: font,
+                                 color: c < 3 ? QLLUTStyle.text : QLLUTStyle.secondaryText)
+            }
+            y += 15
         }
     }
 }

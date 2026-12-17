@@ -32,6 +32,7 @@ struct QLLUT3DViewUniforms {
     var viewportSize: SIMD2<Float>
     var pointScale: Float
     var pointSize: Float = 0     // vertex point diameter in points
+    var boxColor: SIMD4<Float> = .zero   // reference box colour (depends on light / dark appearance)
 }
 
 struct QLLUT3DPoint {
@@ -105,7 +106,7 @@ enum QLLUT3DGeometry {
         for a in 0..<8 {
             for bit in [1, 2, 4] where a & bit == 0 {
                 reference.append(QLLUT3DLine(a: SIMD4(corner(a), 1), b: SIMD4(corner(a | bit), 1),
-                                             colorA: refColor, colorB: refColor, params: SIMD4(1, 0, 0, 0)))
+                                             colorA: refColor, colorB: refColor, params: SIMD4(1, 1, 0, 0)))  // y = 1: use boxColor
             }
         }
         // Axis stubs from the domain minimum, past the box, in R / G / B.
@@ -237,8 +238,14 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         colorPixelFormat = .bgra8Unorm
         depthStencilPixelFormat = .depth32Float
         sampleCount = samples
-        clearColor = MTLClearColor(red: 0.075, green: 0.078, blue: 0.086, alpha: 1)
+        // Transparent canvas: clear to zero alpha and let the layer composite the
+        // premultiplied output over Finder / Quick Look's own background.
+        clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        wantsLayer = true
+        layer?.isOpaque = false
+        layer?.backgroundColor = NSColor.clear.cgColor
         if let layer = self.layer as? CAMetalLayer {
+            layer.isOpaque = false
             layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         }
         delegate = self
@@ -250,6 +257,7 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
 
     // MARK: Interaction (matches Scope3DMTKView)
 
+    override var isOpaque: Bool { false }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -330,6 +338,11 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         needsDisplay = true
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         needsDisplay = true
@@ -373,9 +386,12 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         let size = drawableSize
         let aspect = Float(size.width / max(size.height, 1))
         var mvp = viewProjection(aspect: aspect) * modelMatrix
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let boxColor: SIMD4<Float> = dark ? SIMD4(1, 1, 1, 0.22) : SIMD4(0, 0, 0, 0.28)
         var uniforms = QLLUT3DViewUniforms(viewportSize: SIMD2(Float(size.width), Float(size.height)),
                                            pointScale: Float(window?.backingScaleFactor ?? 2),
-                                           pointSize: 3.25)
+                                           pointSize: 3.25,
+                                           boxColor: boxColor)
 
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&mvp, length: MemoryLayout<simd_float4x4>.size, index: 1)
@@ -468,10 +484,18 @@ final class QLLUT3DOverlayView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
+    override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true    // compact / full layout depends on size
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        // Finder's preview pane: the lattice alone; the info is for Space-bar Quick Look.
+        if QLLUTStyle.isCompact(bounds.size) { return }
 
         // Info panel, top-left.
         let titleFont = QLLUTStyle.ui(13, .semibold)
@@ -500,17 +524,12 @@ final class QLLUT3DOverlayView: NSView {
             y += 15
         }
 
-        // Axis key and interaction hint, bottom-left.
-        let hintFont = QLLUTStyle.ui(10)
-        let hintY = bounds.height - 22
+        // Axis key, bottom-left.
         var x: CGFloat = 14
         for (c, label) in ["R → x", "G → y", "B → z"].enumerated() {
-            x += QLText.draw(label, at: NSPoint(x: x, y: hintY - 14), font: QLLUTStyle.mono(10, .medium),
+            x += QLText.draw(label, at: NSPoint(x: x, y: bounds.height - 24), font: QLLUTStyle.mono(10, .medium),
                              color: QLLUTStyle.channel(c)).width + 10
         }
-        QLText.draw("Drag to orbit  ·  ⌥-drag or right-drag to pan  ·  scroll or pinch to zoom  ·  double-click to reset",
-                    in: NSRect(x: 14, y: hintY, width: bounds.width - 28 - (shaper == nil ? 0 : 230), height: 14),
-                    font: hintFont, color: QLLUTStyle.tertiaryText)
 
         // Shaper inset, bottom-right.
         if let shaper, let shaperPlot, bounds.width > 420, bounds.height > 260 {

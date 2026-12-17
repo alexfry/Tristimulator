@@ -18,13 +18,14 @@ struct LUT3DLine {
     float4 b;        // xyz endpoint B
     float4 colorA;   // straight RGBA at A
     float4 colorB;   // straight RGBA at B
-    float4 params;   // x = width in points
+    float4 params;   // x = width in points, y = 1 for reference box edges (coloured by boxColor)
 };
 
 struct LUT3DViewUniforms {
     float2 viewportSize;   // drawable size in pixels
     float  pointScale;     // backing scale factor (points → pixels)
     float  pointSize;      // vertex point diameter in points
+    float4 boxColor;       // reference box colour (light / dark appearance)
 };
 
 struct LUT3DLineOut {
@@ -81,7 +82,7 @@ vertex LUT3DLineOut lut3DLineVertex(
 
     LUT3DLineOut out;
     out.position = c;
-    out.color = useB ? colB : colA;
+    out.color = (l.params.y > 0.5) ? u.boxColor : (useB ? colB : colA);
     return out;
 }
 

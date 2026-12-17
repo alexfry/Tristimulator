@@ -44,7 +44,7 @@ enum QLCDLDrawing {
         let upper = max(2, ceil(saturation.isFinite ? saturation : 2))
         func x(_ v: Double) -> CGFloat { rect.minX + CGFloat(min(max(v, 0), upper) / upper) * rect.width }
         let track = NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
-        NSColor(white: 1, alpha: 0.08).setFill()
+        NSColor.labelColor.withAlphaComponent(0.08).setFill()
         track.fill()
         if saturation.isFinite, abs(saturation - 1) > 1e-9 {
             let a = x(min(1, saturation)), b = x(max(1, saturation))
@@ -52,7 +52,7 @@ enum QLCDLDrawing {
             (saturation > 1 ? QLLUTStyle.boost : QLLUTStyle.cut).setFill()
             NSBezierPath(roundedRect: fill, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
         }
-        NSColor(white: 1, alpha: 0.55).setFill()
+        NSColor.labelColor.withAlphaComponent(0.55).setFill()
         NSRect(x: x(1) - 0.5, y: rect.minY - 2, width: 1, height: rect.height + 4).fill()
     }
 
@@ -130,12 +130,30 @@ final class QLCDLSingleView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { false }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true    // compact / full layout depends on size
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        QLLUTStyle.background.setFill()
-        bounds.fill()
+
+        if QLLUTStyle.isCompact(bounds.size) {
+            // Finder's preview pane: id, curves and a saturation bar only.
+            let m: CGFloat = 8
+            QLText.draw(correction.id ?? fileName, in: NSRect(x: m, y: 6, width: bounds.width - 2 * m, height: 16),
+                        font: QLLUTStyle.ui(11, .semibold), color: QLLUTStyle.text)
+            var compact = plot
+            compact.showAxisLabels = false
+            let side = max(min(bounds.width - 2 * m, bounds.height - 28 - 24), 40)
+            let x = (bounds.width - side) / 2
+            compact.draw(in: NSRect(x: x, y: 28, width: side, height: side), context: ctx)
+            QLCDLDrawing.drawSaturationBar(in: NSRect(x: x, y: 28 + side + 10, width: side, height: 5),
+                                           saturation: correction.saturation)
+            return
+        }
 
         let m: CGFloat = 20
         let title = correction.id ?? fileName
@@ -235,8 +253,8 @@ final class QLCDLContactSheetView: NSView {
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = QLLUTStyle.background
+        scrollView.drawsBackground = false
+        scrollView.contentView.drawsBackground = false
         scrollView.documentView = sheet
         addSubview(scrollView)
         relayout()
@@ -280,7 +298,12 @@ final class QLCDLSheetDocumentView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { false }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true    // compact / full layout depends on size
+    }
 
     private func columns(forWidth w: CGFloat) -> Int {
         max(1, Int((w - 2 * margin + gap) / (minCardWidth + gap)))
@@ -303,8 +326,6 @@ final class QLCDLSheetDocumentView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        QLLUTStyle.background.setFill()
-        dirtyRect.fill()
 
         let count = document.corrections.count
         QLText.draw(fileName, in: NSRect(x: margin, y: 14, width: bounds.width - 2 * margin, height: 20),

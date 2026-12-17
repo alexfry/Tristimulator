@@ -91,8 +91,8 @@ struct QLCurvePlot {
             }
         }
 
-        // Curves. With several channels, additive blending turns overlapping R, G, B white.
-        if curves.count > 1 { ctx.setBlendMode(.plusLighter) }
+        // Curves. On dark backgrounds additive blending turns overlapping R, G, B white.
+        if curves.count > 1, QLLUTStyle.drawingIsDark { ctx.setBlendMode(.plusLighter) }
         ctx.setLineJoin(.round)
         ctx.setLineCap(.round)
         for curve in curves {

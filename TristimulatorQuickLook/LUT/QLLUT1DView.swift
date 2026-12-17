@@ -27,7 +27,12 @@ final class QLLUT1DView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { false }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsDisplay = true    // compact / full layout depends on size
+    }
 
     private var metaLine: String {
         var parts = [formatName, "\(table.count) samples"]
@@ -49,8 +54,18 @@ final class QLLUT1DView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        QLLUTStyle.background.setFill()
-        bounds.fill()
+
+        if QLLUTStyle.isCompact(bounds.size) {
+            // Finder's preview pane: title and curves only.
+            let m: CGFloat = 8
+            QLText.draw(title, in: NSRect(x: m, y: 6, width: bounds.width - 2 * m, height: 16),
+                        font: QLLUTStyle.ui(11, .semibold), color: QLLUTStyle.text)
+            var compact = plot
+            compact.showAxisLabels = false
+            let side = max(min(bounds.width - 2 * m, bounds.height - 28 - m), 40)
+            compact.draw(in: NSRect(x: (bounds.width - side) / 2, y: 28, width: side, height: side), context: ctx)
+            return
+        }
 
         let m: CGFloat = 20
         var legendWidth: CGFloat = 0
