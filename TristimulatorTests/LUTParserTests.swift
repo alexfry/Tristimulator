@@ -441,3 +441,73 @@ struct SpiMtxParserTests {
         #expect(throws: LUTParseError.self) { try SpiMtxParser.parse("") }
     }
 }
+
+
+// MARK: - .spi3d
+
+@Suite struct Spi3DParserTests {
+    /// Writes an identity-ish n³ spi3d with entries in blue-fastest order (as OCIO bakes it).
+    private func spi3d(_ n: Int, transform: (Int, Int, Int) -> (Float, Float, Float) = { r, g, b in
+        (Float(r), Float(g), Float(b)) }, header: String? = nil) -> String {
+        var s = header ?? "SPILUT 1.0\n3 3\n\(n) \(n) \(n)\n"
+        for r in 0..<n { for g in 0..<n { for b in 0..<n {
+            let v = transform(r, g, b)
+            s += "\(r) \(g) \(b) \(v.0) \(v.1) \(v.2)\n"
+        } } }
+        return s
+    }
+
+    @Test func parsesCubicIdentityInRedFastestOrder() throws {
+        let t = try Spi3DParser.parse(spi3d(3))
+        #expect(t.size == 3)
+        #expect(t.values.count == 27)
+        #expect(t.domainMin == SIMD3(repeating: 0))
+        #expect(t.domainMax == SIMD3(repeating: 1))
+        #expect(t[r: 2, g: 0, b: 1] == SIMD3<Float>(2, 0, 1))
+        #expect(t.values[1] == SIMD3<Float>(1, 0, 0))   // red varies fastest
+    }
+
+    @Test func acceptsEntriesInAnyOrderWithCommentsAndBlanks() throws {
+        var body = ""
+        for r in 0..<2 { for g in 0..<2 { for b in 0..<2 { body += "\(r) \(g) \(b) \(r) \(g) \(b)\n" } } }
+        let shuffled = body.split(separator: "\n").reversed().joined(separator: "\n\n# note\n")
+        let t = try Spi3DParser.parse("spilut 1.0\r\n3 3\r\n2 2 2\r\n" + shuffled.replacingOccurrences(of: "\n", with: "\r\n"))
+        #expect(t[r: 1, g: 0, b: 0] == SIMD3<Float>(1, 0, 0))
+        #expect(t[r: 0, g: 1, b: 1] == SIMD3<Float>(0, 1, 1))
+    }
+
+    @Test func rejectsNonUniformSize() {
+        #expect(throws: LUTParseError.self) { try Spi3DParser.parse("SPILUT 1.0\n3 3\n2 2 3\n") }
+    }
+
+    @Test func rejectsBadHeaderAndSize() {
+        #expect(throws: LUTParseError.self) { try Spi3DParser.parse("CUBE 1.0\n3 3\n2 2 2\n") }
+        #expect(throws: LUTParseError.self) { try Spi3DParser.parse("SPILUT 1.0\n3 3\nabc\n") }
+        #expect(throws: LUTParseError.self) { try Spi3DParser.parse("SPILUT 1.0\n3 3\n1 1 1\n0 0 0 0 0 0\n") }
+        #expect(throws: LUTParseError.self) { try Spi3DParser.parse("SPILUT 1.0\n3 3\n") }
+    }
+
+    @Test func rejectsOutOfRangeDuplicateMissingAndNonNumeric() {
+        #expect(throws: LUTParseError.self) {
+            try Spi3DParser.parse(spi3d(2).replacingOccurrences(of: "1 1 1 1.0 1.0 1.0", with: "1 1 2 1.0 1.0 1.0"))
+        }
+        #expect(throws: LUTParseError.self) {
+            try Spi3DParser.parse(spi3d(2).replacingOccurrences(of: "1 1 1 1.0 1.0 1.0", with: "0 0 0 1.0 1.0 1.0"))
+        }
+        #expect(throws: LUTParseError.self) {
+            try Spi3DParser.parse(spi3d(2).replacingOccurrences(of: "1 1 1 1.0 1.0 1.0\n", with: ""))
+        }
+        #expect(throws: LUTParseError.self) {
+            try Spi3DParser.parse(spi3d(2).replacingOccurrences(of: "1 1 1 1.0 1.0 1.0", with: "1 1 1 1.0 x 1.0"))
+        }
+    }
+
+    @Test func ignoresTrailingLinesOnceComplete() throws {
+        let t = try Spi3DParser.parse(spi3d(2) + "garbage after the table\n0 0 0 9 9 9\n")
+        #expect(t[r: 0, g: 0, b: 0] == SIMD3<Float>(0, 0, 0))
+    }
+
+    @Test func formatDetection() {
+        #expect(LUTFileFormat(pathExtension: "SPI3D") == .spi3d)
+    }
+}

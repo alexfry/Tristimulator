@@ -14,6 +14,7 @@ import Foundation
 enum LUTFileFormat: String, CaseIterable {
     case cube
     case spi1d
+    case spi3d
     case cdl
     case cc
     case ccc
@@ -32,6 +33,7 @@ enum LUTFileFormat: String, CaseIterable {
         switch self {
         case .cube:   return "Cube LUT"
         case .spi1d:  return "SPI 1D LUT"
+        case .spi3d:  return "SPI 3D LUT"
         case .cdl:    return "ASC CDL"
         case .cc:     return "ASC Color Correction"
         case .ccc:    return "ASC Color Correction Collection"

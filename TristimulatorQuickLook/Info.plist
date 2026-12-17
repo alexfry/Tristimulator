@@ -14,6 +14,7 @@
                      .cc is routed in code but not claimed here; see Tristimulator/Info.plist. -->
                 <string>com.alexanderfry.tristimulator.cube-lut</string>
                 <string>com.alexanderfry.tristimulator.spi1d-lut</string>
+                <string>com.alexanderfry.tristimulator.spi3d-lut</string>
                 <string>com.alexanderfry.tristimulator.spimtx</string>
                 <string>com.alexanderfry.tristimulator.asc-cdl</string>
                 <string>com.alexanderfry.tristimulator.asc-ccc</string>

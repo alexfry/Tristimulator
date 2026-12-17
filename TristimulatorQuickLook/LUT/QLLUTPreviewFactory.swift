@@ -40,6 +40,14 @@ enum QLLUTPreviewFactory {
                 return Preview(view: QLLUT1DView(frame: frame, table: table, title: name, fileName: name, formatName: "SPI 1D"),
                                preferredSize: NSSize(width: 880, height: 640))
 
+            case .spi3d:
+                let cube = try Spi3DParser.parse(data: data)
+                guard let view = QLLUT3DPreviewView(frame: frame, cube: cube, shaper: nil,
+                                                    title: "SPILUT 1.0", fileName: name) else {
+                    return message(frame, "Can't draw \(name)", "Metal is not available for the 3D preview.", format)
+                }
+                return Preview(view: view, preferredSize: NSSize(width: 900, height: 700))
+
             case .cdl, .cc, .ccc:
                 let doc = try CDLParser.parse(data: data)
                 if doc.corrections.count == 1 {

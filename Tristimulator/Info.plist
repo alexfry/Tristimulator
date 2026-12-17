@@ -417,6 +417,25 @@
         <!-- ─── Sony Imageworks 3×4 matrix ────────────────────── ─── -->
         <dict>
             <key>UTTypeIdentifier</key>
+            <string>com.alexanderfry.tristimulator.spi3d-lut</string>
+            <key>UTTypeDescription</key>
+            <string>SPI 3D LUT</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>spi3d</string>
+                </array>
+            </dict>
+        </dict>
+
+        <dict>
+            <key>UTTypeIdentifier</key>
             <string>com.alexanderfry.tristimulator.spimtx</string>
             <key>UTTypeDescription</key>
             <string>SPI Matrix</string>
