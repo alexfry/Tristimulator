@@ -52,6 +52,20 @@ struct LUT3DCameraState: Equatable, Sendable {
         return s
     }
 
+    /// True when the camera matches the default view within "tolerance"
+    /// (yaw is compared around the circle, so -π and π count as equal).
+    func isDefault(tolerance: Float = 1e-3) -> Bool {
+        let d = Self.default
+        let dy = yaw - d.yaw
+        let yawDelta = abs(atan2(sin(dy), cos(dy)))
+        return yawDelta <= tolerance
+            && abs(pitch - d.pitch) <= tolerance
+            && abs(distance - d.distance) <= tolerance
+            && simd_length(target - d.target) <= tolerance
+    }
+
+    var isDefault: Bool { isDefault() }
+
     /// Property-list form saved in UserDefaults.
     var propertyList: [String: Double] {
         ["yaw": Double(yaw), "pitch": Double(pitch), "distance": Double(distance),

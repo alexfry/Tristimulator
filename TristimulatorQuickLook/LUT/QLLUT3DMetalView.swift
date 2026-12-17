@@ -231,8 +231,14 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
 
     /// Shared across previews (see QLLUT3DCameraStore); read at init so the first frame uses it.
     private var camera = QLLUT3DCameraStore.current {
-        didSet { QLLUT3DCameraStore.current = camera }
+        didSet {
+            QLLUT3DCameraStore.current = camera
+            onCameraChange?(camera)
+        }
     }
+    /// Called on every camera change (orbit, pan, zoom, reset); the preview uses it to show or hide Reset.
+    var onCameraChange: ((LUT3DCameraState) -> Void)?
+    var cameraState: LUT3DCameraState { camera }
     private var yaw: Float {
         get { camera.yaw }
         set { camera.yaw = newValue }
@@ -359,7 +365,19 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         needsDisplay = true
     }
 
+    /// R resets the camera (Quick Look takes double-click to open the file). Every other key,
+    /// including Space and the arrows, goes up the responder chain to Quick Look.
+    override func keyDown(with event: NSEvent) {
+        let mods = event.modifierFlags.intersection([.command, .control, .option])
+        if mods.isEmpty, event.charactersIgnoringModifiers?.lowercased() == "r" {
+            resetCamera()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
         if event.clickCount == 2 {
             resetCamera()
             return
@@ -637,7 +655,69 @@ final class QLLUT3DOverlayView: NSView {
 // MARK: - Container
 
 /// Metal lattice plus overlay, sized to fill the Quick Look preview.
+/// Small "Reset" pill, bottom-right, in the overlay card's style. Handles its own
+/// clicks (tracking until mouse-up) so they never reach the Metal view as a drag.
+final class QLLUT3DResetButton: NSView {
+    var action: (() -> Void)?
+    private var pressed = false { didSet { needsDisplay = true } }
+    private var hovering = false { didSet { needsDisplay = true } }
+    private static let label = "Reset"
+    private static let font = QLLUTStyle.ui(11, .medium)
+
+    static var preferredSize: NSSize {
+        let t = QLText.size(label, font)
+        return NSSize(width: ceil(t.width) + 24, height: 22)
+    }
+
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+
+    override func mouseDown(with event: NSEvent) {
+        pressed = true
+        // Track until mouse-up here, so the click is never forwarded to the Metal view.
+        while let e = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            let inside = bounds.contains(convert(e.locationInWindow, from: nil))
+            if e.type == .leftMouseUp {
+                pressed = false
+                if inside { action?() }
+                return
+            }
+            pressed = inside
+        }
+        pressed = false
+    }
+
+    override func rightMouseDown(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) {}
+
+    override func draw(_ dirtyRect: NSRect) {
+        let r = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let fill = pressed ? QLLUTStyle.panelStroke : QLLUTStyle.overlayFill
+        QLLUTStyle.roundedPanel(r, radius: r.height / 2, fill: fill, stroke: QLLUTStyle.panelStroke)
+        let color = (hovering || pressed) ? QLLUTStyle.text : QLLUTStyle.secondaryText
+        let t = QLText.size(Self.label, Self.font)
+        QLText.draw(Self.label, in: NSRect(x: 0, y: (bounds.height - t.height) / 2, width: bounds.width, height: t.height),
+                    font: Self.font, color: color, align: .center)
+    }
+}
+
 final class QLLUT3DPreviewView: NSView {
+    private var metalView: QLLUT3DMetalView?
+    private var resetButton: QLLUT3DResetButton?
+
     init?(frame: NSRect, cube: LUT3DTable, shaper: LUT1DTable?, title: String, fileName: String) {
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
         guard let geometry = QLLUT3DGeometry.build(cube, device: device) else { return nil }
@@ -670,6 +750,30 @@ final class QLLUT3DPreviewView: NSView {
                                          lines: lines, shaper: shaper)
         overlay.autoresizingMask = [.width, .height]
         addSubview(overlay)
+
+        // Reset, bottom-right (this view is not flipped, so y = margin is the bottom).
+        let size = QLLUT3DResetButton.preferredSize
+        let button = QLLUT3DResetButton(frame: NSRect(x: local.maxX - size.width - 12, y: 12,
+                                                      width: size.width, height: size.height))
+        button.autoresizingMask = [.minXMargin, .maxYMargin]
+        button.action = { [weak metalView] in metalView?.resetCamera() }
+        addSubview(button)
+        self.metalView = metalView
+        self.resetButton = button
+        metalView.onCameraChange = { [weak self] _ in self?.updateResetVisibility() }
+        updateResetVisibility()
+    }
+
+    /// Reset shows only in the full Quick Look panel, and only once the camera has moved.
+    private func updateResetVisibility() {
+        guard let resetButton, let metalView else { return }
+        let hide = QLLUTStyle.isCompact(bounds.size) || metalView.cameraState.isDefault
+        if resetButton.isHidden != hide { resetButton.isHidden = hide }
+    }
+
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        updateResetVisibility()
     }
 
     required init?(coder: NSCoder) { nil }

@@ -550,6 +550,25 @@ struct SpiMtxParserTests {
         #expect(far.target == .zero)
     }
 
+    @Test func isDefaultUsesASmallTolerance() {
+        #expect(LUT3DCameraState.default.isDefault)
+        var c = LUT3DCameraState.default
+        c.yaw += 5e-4
+        c.distance -= 5e-4
+        #expect(c.isDefault)
+        c.pitch += 0.01
+        #expect(!c.isDefault)
+        var panned = LUT3DCameraState.default
+        panned.target = SIMD3(0.002, 0, 0)
+        #expect(!panned.isDefault)
+        var zoomed = LUT3DCameraState.default
+        zoomed.distance = 5
+        #expect(!zoomed.isDefault)
+        var wrapped = LUT3DCameraState.default
+        wrapped.yaw += 2 * .pi
+        #expect(wrapped.isDefault)
+    }
+
     @Test func wrapsYaw() {
         let s = LUT3DCameraState(yaw: 3 * .pi, pitch: 0, distance: 3, target: .zero).sanitized()
         #expect(abs(abs(s.yaw) - .pi) < 1e-4)
