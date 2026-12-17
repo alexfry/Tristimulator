@@ -26,6 +26,7 @@ struct LUT3DViewUniforms {
     float  pointScale;     // backing scale factor (points → pixels)
     float  pointSize;      // vertex point diameter in points
     float4 boxColor;       // reference box colour (light / dark appearance)
+    float  meshAlpha;      // connecting-mesh opacity (density adaptive)
 };
 
 struct LUT3DLineOut {
@@ -125,23 +126,36 @@ vertex LUT3DPointOut lut3DPointVertex(
     return out;
 }
 
-fragment float4 lut3DPointFragment(
+struct LUT3DPointFrag {
+    float4 color [[color(0)]];
+    uint   mask  [[sample_mask]];
+};
+
+fragment LUT3DPointFrag lut3DPointFragment(
     LUT3DPointOut in [[stage_in]],
     float2 pc [[point_coord]]
 ) {
+    // Opaque disc: fragments outside the circle are discarded so the quad's corners
+    // never write depth. The anti-aliased edge becomes an MSAA sample mask rather
+    // than alpha, so every written sample is fully opaque (colour and depth agree)
+    // and nearer points occlude farther ones cleanly after the resolve.
     float d = length(pc - 0.5);
     if (d > 0.5) discard_fragment();
     float aa = max(fwidth(d), 1e-4);
     float a = 1.0 - smoothstep(0.5 - aa, 0.5, d);
-    return float4(in.color.rgb * a, a);   // premultiplied
+    uint n = uint(clamp(round(a * 4.0), 0.0, 4.0));
+    if (n == 0u) discard_fragment();
+    LUT3DPointFrag out;
+    out.color = float4(in.color.rgb, 1.0);
+    out.mask = (1u << n) - 1u;
+    return out;
 }
 
 // ---------------------------------------------------------------------------
 // Mesh: indexed 1-pixel .line primitives between neighbouring samples, drawn
-// from the same vertex buffer as the points, at 25% opacity.
+// from the same vertex buffer as the points, at a faint density-adaptive
+// opacity (u.meshAlpha) so the points stay dominant.
 // ---------------------------------------------------------------------------
-
-constant float kMeshAlpha = 0.25;
 
 struct LUT3DMeshOut {
     float4 position [[position]];
@@ -151,11 +165,12 @@ struct LUT3DMeshOut {
 vertex LUT3DMeshOut lut3DMeshVertex(
     uint vid [[vertex_id]],
     const device LUT3DPoint* points    [[buffer(0)]],
-    constant float4x4& mvp             [[buffer(1)]]
+    constant float4x4& mvp             [[buffer(1)]],
+    constant LUT3DViewUniforms& u      [[buffer(2)]]
 ) {
     LUT3DMeshOut out;
     out.position = mvp * float4(points[vid].position.xyz, 1.0);
-    out.color    = float4(points[vid].color.rgb, kMeshAlpha);
+    out.color    = float4(points[vid].color.rgb, u.meshAlpha);
     return out;
 }
 

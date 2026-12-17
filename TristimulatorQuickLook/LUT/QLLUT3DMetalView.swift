@@ -3,7 +3,7 @@
 //  TristimulatorQuickLook
 //
 //  3D LUT preview at full resolution: every cube sample is an opaque Metal
-//  point and every neighbouring pair a 25% mesh line (one shared vertex
+//  point and every neighbouring pair a faint mesh line (one shared vertex
 //  buffer, indexed .line primitives), with a
 //  faint reference box for the identity (the input domain), an
 //  orbit camera matching the 3D scopes (drag orbit, option/right-drag pan,
@@ -34,6 +34,7 @@ struct QLLUT3DViewUniforms {
     var pointScale: Float
     var pointSize: Float = 0     // vertex point diameter in points
     var boxColor: SIMD4<Float> = .zero   // reference box colour (depends on light / dark appearance)
+    var meshAlpha: Float = 0     // connecting-mesh opacity (density adaptive)
 }
 
 struct QLLUT3DPoint {
@@ -44,12 +45,21 @@ struct QLLUT3DPoint {
 // MARK: - Geometry
 
 enum QLLUT3DGeometry {
-    /// Vertex point diameter in points; denser cubes get smaller points so they don't merge.
+    /// Vertex point diameter in points (scaled by the backing factor in the shader).
+    /// Points are the primary read of the cube, so they stay clearly larger than the 1 px mesh.
     static func pointSize(forSize n: Int) -> Float {
-        if n >= 65 { return 1.5 }
-        if n >= 33 { return 2.25 }
-        if n > 17 { return 2.75 }
-        return 3.25
+        if n >= 65 { return 2.5 }
+        if n >= 33 { return 3.25 }
+        if n >= 18 { return 3.75 }
+        return 4.5
+    }
+
+    /// Connecting-mesh opacity. Dense cubes stack hundreds of thousands of overlapping
+    /// lines, so they get a much fainter mesh to keep the points dominant.
+    static func meshAlpha(forSize n: Int) -> Float {
+        if n >= 65 { return 0.06 }
+        if n >= 33 { return 0.10 }
+        return 0.15
     }
 
     struct Built {
@@ -63,6 +73,7 @@ enum QLLUT3DGeometry {
         /// Maps LUT output space into a ~unit box centred on the origin.
         var modelMatrix: simd_float4x4
         var pointSize: Float
+        var meshAlpha: Float
         var byteCount: Int { vertexBuffer.length + (indexBuffer?.length ?? 0) }
     }
 
@@ -152,7 +163,8 @@ enum QLLUT3DGeometry {
         return Built(vertexBuffer: vertexBuffer, vertexCount: count,
                      indexBuffer: indexBuffer, indexCount: indexCount,
                      reference: reference, modelMatrix: model,
-                     pointSize: pointSize(forSize: n))
+                     pointSize: pointSize(forSize: n),
+                     meshAlpha: meshAlpha(forSize: n))
     }
 }
 
@@ -182,6 +194,7 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
     private let referenceCount: Int
     private let modelMatrix: simd_float4x4
     private let pointSizePoints: Float
+    private let meshAlpha: Float
 
     private var yaw = QLLUT3DMetalView.defaultYaw
     private var pitch = QLLUT3DMetalView.defaultPitch
@@ -230,9 +243,10 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
             d.isDepthWriteEnabled = write
             return device.makeDepthStencilState(descriptor: d)
         }
-        // Points are opaque and write depth; the 25% mesh and the reference box
-        // test against it without writing, so translucent lines never punch holes.
-        guard let pointDS = depth(.less, write: true),
+        // Draw order is reference box, then mesh, then points. The translucent box and
+        // mesh never write depth; the opaque points come last and write depth (lessEqual)
+        // so they sit cleanly over every line and nearer points occlude farther ones.
+        guard let pointDS = depth(.lessEqual, write: true),
               let meshDS = depth(.lessEqual, write: false),
               let referenceDS = depth(.lessEqual, write: false)
         else { return nil }
@@ -255,6 +269,7 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
             : nil
         modelMatrix = geometry.modelMatrix
         pointSizePoints = geometry.pointSize
+        meshAlpha = geometry.meshAlpha
 
         super.init(frame: frame, device: device)
 
@@ -414,20 +429,21 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
         var uniforms = QLLUT3DViewUniforms(viewportSize: SIMD2(Float(size.width), Float(size.height)),
                                            pointScale: Float(window?.backingScaleFactor ?? 2),
                                            pointSize: pointSizePoints,
-                                           boxColor: boxColor)
+                                           boxColor: boxColor,
+                                           meshAlpha: meshAlpha)
 
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&mvp, length: MemoryLayout<simd_float4x4>.size, index: 1)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<QLLUT3DViewUniforms>.stride, index: 2)
 
-        // 1. Every cube sample as an opaque point (depth tested and written)
-        if vertexCount > 0 {
-            encoder.setRenderPipelineState(pointPipeline)
-            encoder.setDepthStencilState(pointDepth)
-            encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
-            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: vertexCount)
+        // 1. Reference box and axes (translucent, depth tested, not written)
+        if let referenceBuffer, referenceCount > 0 {
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setDepthStencilState(referenceDepth)
+            encoder.setVertexBuffer(referenceBuffer, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: referenceCount)
         }
-        // 2. Full-resolution mesh at 25% from the same vertices (depth tested, not written)
+        // 2. Faint full-resolution mesh from the shared vertices (depth tested, not written)
         if let indexBuffer, indexCount > 0 {
             encoder.setRenderPipelineState(meshPipeline)
             encoder.setDepthStencilState(meshDepth)
@@ -435,12 +451,12 @@ final class QLLUT3DMetalView: MTKView, MTKViewDelegate {
             encoder.drawIndexedPrimitives(type: .line, indexCount: indexCount, indexType: .uint32,
                                           indexBuffer: indexBuffer, indexBufferOffset: 0)
         }
-        // 3. Reference box and axes (depth tested, not written)
-        if let referenceBuffer, referenceCount > 0 {
-            encoder.setRenderPipelineState(pipeline)
-            encoder.setDepthStencilState(referenceDepth)
-            encoder.setVertexBuffer(referenceBuffer, offset: 0, index: 0)
-            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: referenceCount)
+        // 3. Every cube sample as an opaque disc, last, so points sit on top of all lines
+        if vertexCount > 0 {
+            encoder.setRenderPipelineState(pointPipeline)
+            encoder.setDepthStencilState(pointDepth)
+            encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
+            encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: vertexCount)
         }
 
         encoder.endEncoding()
@@ -577,7 +593,7 @@ final class QLLUT3DPreviewView: NSView {
 
         let n = cube.size
         var lines: [String] = []
-        lines.append("3D LUT  \(n)×\(n)×\(n)  ·  full resolution")
+        lines.append("3D LUT  \(n)×\(n)×\(n)")
         let lo = cube.domainMin, hi = cube.domainMax
         if lo.x == lo.y && lo.y == lo.z && hi.x == hi.y && hi.y == hi.z {
             lines.append("Domain      " + QLLUTStyle.range(Double(lo.x), Double(hi.x)))
