@@ -368,6 +368,112 @@
             </dict>
         </dict>
 
+        <!-- ═══ LUT / grade files previewed by TristimulatorQuickLook ═══
+             The app doesn't open these; they are declared so Finder's Quick Look
+             routes them to the extension instead of the plain-text preview.
+             .cc is deliberately not declared: macOS already maps it to
+             public.c-plus-plus-source, and claiming it would take over C++ previews. -->
+
+        <!-- ─── Iridas / Resolve .cube LUT ────────────────────── ─── -->
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.alexanderfry.tristimulator.cube-lut</string>
+            <key>UTTypeDescription</key>
+            <string>Cube LUT</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>cube</string>
+                </array>
+            </dict>
+        </dict>
+
+        <!-- ─── Sony Imageworks 1D LUT ────────────────────────── ─── -->
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.alexanderfry.tristimulator.spi1d-lut</string>
+            <key>UTTypeDescription</key>
+            <string>SPI 1D LUT</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>spi1d</string>
+                </array>
+            </dict>
+        </dict>
+
+        <!-- ─── Sony Imageworks 3×4 matrix ────────────────────── ─── -->
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.alexanderfry.tristimulator.spimtx</string>
+            <key>UTTypeDescription</key>
+            <string>SPI Matrix</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>spimtx</string>
+                </array>
+            </dict>
+        </dict>
+
+        <!-- ─── ASC CDL ───────────────────────────────────────── ─── -->
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.alexanderfry.tristimulator.asc-cdl</string>
+            <key>UTTypeDescription</key>
+            <string>ASC Color Decision List</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.xml</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>cdl</string>
+                </array>
+            </dict>
+        </dict>
+
+        <!-- ─── ASC Color Correction Collection ───────────────── ─── -->
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.alexanderfry.tristimulator.asc-ccc</string>
+            <key>UTTypeDescription</key>
+            <string>ASC Color Correction Collection</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.xml</string>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>ccc</string>
+                </array>
+            </dict>
+        </dict>
+
     </array>
 
 
