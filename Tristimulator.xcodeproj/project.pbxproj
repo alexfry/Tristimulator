@@ -116,6 +116,11 @@
 			path = TristimulatorQuickLook;
 			sourceTree = "<group>";
 		};
+		FA1C07E12FE1000100000001 /* TristimulatorLUTCore */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TristimulatorLUTCore;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -178,6 +183,7 @@
 				E8596DA52F555AE2003EF81D /* TristimulatorTests */,
 				E8596DAF2F555AE2003EF81D /* TristimulatorUITests */,
 				FA1EE7C42FA5EA1E00734098 /* TristimulatorQuickLook */,
+				FA1C07E12FE1000100000001 /* TristimulatorLUTCore */,
 				E83340402F5989F300712356 /* Frameworks */,
 				E8596D962F555AE0003EF81D /* Products */,
 				FA1BFD4E2FDA194C0032B43A /* build_thirdparty.sh */,
@@ -241,6 +247,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				E8596DA52F555AE2003EF81D /* TristimulatorTests */,
+				FA1C07E12FE1000100000001 /* TristimulatorLUTCore */,
 			);
 			name = TristimulatorTests;
 			packageProductDependencies = (
@@ -286,6 +293,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				FA1EE7C42FA5EA1E00734098 /* TristimulatorQuickLook */,
+				FA1C07E12FE1000100000001 /* TristimulatorLUTCore */,
 			);
 			name = TristimulatorQuickLook;
 			packageProductDependencies = (
