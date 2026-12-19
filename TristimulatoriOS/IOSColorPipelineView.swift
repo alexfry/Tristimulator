@@ -203,6 +203,8 @@ struct IOSColorPipelineView: View {
                     DisclosureGroup {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 6) {
+                                IOSMetadataRow(label: "File", value: info.filename)
+                                IOSMetadataRow(label: "Dimensions", value: "\(info.width) × \(info.height)")
                                 IOSMetadataRow(label: "Color Space", value: info.detectedColorSpace)
                                 IOSMetadataRow(label: "Bit Depth", value: "\(info.bitDepth)-bit")
                                 IOSMetadataRow(label: "HDR", value: info.isHDR ? "Yes" : "No")

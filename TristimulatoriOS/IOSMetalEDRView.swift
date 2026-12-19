@@ -5,6 +5,7 @@
 
 import Metal
 import MetalKit
+import MetalPerformanceShaders
 import simd
 import SwiftUI
 import UIKit
@@ -84,7 +85,9 @@ struct IOSMetalEDRView: UIViewRepresentable {
         private var pipelineState: MTLRenderPipelineState?
         private var samplerState: MTLSamplerState?
         private var transformedTexture: MTLTexture?
-        private var viewportHelper: ViewportOCIOHelper?
+        private var previewScaler: MPSImageBilinearScale?
+        private var previewWork: MTLTexture?
+        private var previewOutput: MTLTexture?
         /// Signature of the inputs baked into `transformedTexture`.
         private var processedKey: ProcessedKey?
 
@@ -216,6 +219,42 @@ struct IOSMetalEDRView: UIViewRepresentable {
             }
         }
 
+
+        /// Screen-resolution preview for exposure scrubbing that keeps the
+        /// source aspect ratio. (The desktop ViewportOCIOHelper sizes width and
+        /// height independently against the drawable, which stretches portrait
+        /// sources on a portrait phone and changes the texture's aspect, so the
+        /// EXIF orientation swap then produced a landscape image.)
+        private func prepareAspectPreservingPreview(
+            source: MTLTexture,
+            drawableSize: CGSize,
+            device: MTLDevice,
+            commandBuffer: MTLCommandBuffer
+        ) -> (input: MTLTexture, output: MTLTexture)? {
+            let longestDrawable = Double(max(drawableSize.width, drawableSize.height)) * 1.1
+            let longestSource = Double(max(source.width, source.height))
+            guard longestSource > 0 else { return nil }
+            let scale = min(1.0, longestDrawable / longestSource)
+            // Skip if the saving is small (< 20% fewer pixels).
+            if scale * scale > 0.8 { return nil }
+            let w = max(1, Int((Double(source.width) * scale).rounded()))
+            let h = max(1, Int((Double(source.height) * scale).rounded()))
+
+            func ensure(_ tex: inout MTLTexture?, format: MTLPixelFormat) {
+                if let t = tex, t.width == w, t.height == h, t.pixelFormat == format { return }
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: w, height: h, mipmapped: false)
+                d.usage = [.shaderRead, .shaderWrite]
+                d.storageMode = .private
+                tex = device.makeTexture(descriptor: d)
+            }
+            ensure(&previewWork, format: source.pixelFormat)
+            ensure(&previewOutput, format: .rgba16Float)
+            guard let work = previewWork, let out = previewOutput else { return nil }
+            if previewScaler == nil { previewScaler = MPSImageBilinearScale(device: device) }
+            previewScaler?.encode(commandBuffer: commandBuffer, sourceTexture: source, destinationTexture: work)
+            return (work, out)
+        }
+
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
             view.setNeedsDisplay()
         }
@@ -277,16 +316,14 @@ struct IOSMetalEDRView: UIViewRepresentable {
                     var input = sourceTex
                     var output: MTLTexture?
                     if preview {
-                        if viewportHelper == nil { viewportHelper = ViewportOCIOHelper(device: device) }
-                        let result = viewportHelper!.prepare(
+                        let result = prepareAspectPreservingPreview(
                             source: sourceTex,
                             drawableSize: drawable,
-                            isAutoFit: true,
-                            visibleRectInSource: nil,
+                            device: device,
                             commandBuffer: commandBuffer)
-                        if result.isOptimized {
-                            input = result.inputForOCIO
-                            output = result.ocioOutput
+                        if let result {
+                            input = result.input
+                            output = result.output
                         }
                     }
                     if output == nil {

@@ -74,17 +74,12 @@ struct IOSContentView: View {
                             .padding(.bottom, 8)
                     }
                     if showChrome, let info = engine.imageInfo {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            IOSImageInfoBar(engine: engine, info: info)
-                                .padding(.horizontal, 12)
-                        }
-                        .scrollClipDisabled()
-                        .defaultScrollAnchor(.center)
+                        IOSImageInfoBar(engine: engine, info: info)
                             .padding(.bottom, 8)
                             .transition(.opacity)
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 16)
                 .safeAreaPadding(.top, 4)
                 .safeAreaPadding(.bottom, 4)
             }
@@ -186,111 +181,170 @@ struct IOSContentView: View {
 
     // MARK: - Top bar (desktop toolbar / full-screen ImageToolbar)
 
+    /// Wide layouts keep the single desktop-style row; compact portrait splits
+    /// the controls into two rows so nothing is cropped or cramped.
     private var topBar: some View {
-        VStack(spacing: 4) {
-            // Window title equivalent
-            Text(engine.imageInfo?.filename ?? "Tristimulator")
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, 40)
-
-            HStack(spacing: 0) {
-                // Open menu (File > Open equivalent)
-                Menu {
-                    Button {
-                        showFileImporter = true
-                    } label: {
-                        Label("Open…", systemImage: "folder")
-                    }
-                    PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
-                        Label("Open from Photos…", systemImage: "photo.on.rectangle")
-                    }
-                    Divider()
-                    Menu("Channel") { channelMenuItems }
-                    if !engine.isUsingBundledConfig {
-                        Button("Revert to Built-in Config") { engine.revertToBuiltInConfig() }
-                    }
-                } label: {
-                    Image(systemName: "folder")
-                        .frame(width: 28, height: 28)
+        GeometryReader { geo in
+            let wide = isRegular || geo.size.width > geo.size.height
+            Group {
+                if wide {
+                    wideTopBar
+                } else {
+                    compactTopBar
                 }
-                .buttonStyle(.borderless)
-
-                Spacer(minLength: 4)
-
-                // Exposure pill
-                HStack(spacing: 8) {
-                    Text("Exposure:")
-                        .font(.caption)
-                        .lineLimit(1)
-                        .fixedSize()
-
-                    IOSExposureSlider(value: $engine.exposure) { editing in
-                        engine.isExposureScrubbing = editing
-                    }
-                        .frame(minWidth: 80, idealWidth: 200, maxWidth: isRegular ? 200 : .infinity)
-                        .frame(height: 24)
-
-                    Text(String(format: "%.1f", engine.exposure))
-                        .font(.caption)
-                        .monospacedDigit()
-                        .frame(width: 35, alignment: .trailing)
-
-                    Button(action: { engine.exposure = 0 }) {
-                        Image(systemName: "arrow.uturn.backward")
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Reset exposure")
-
-                    Divider()
-                        .frame(height: 16)
-                        .padding(.horizontal, 4)
-
-                    Button {
-                        showEDRInfo.toggle()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "sun.max.fill")
-                                .foregroundStyle(engine.potentialEDRHeadroom > 1.0 ? .yellow : .primary)
-                            Text(engine.potentialEDRHeadroom > 1.0 ? "HDR" : "SDR")
-                                .font(.caption)
-                        }
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Extended Dynamic Range Info")
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .compatGlass(in: Capsule())
-
-                // Channel indicator (desktop principal toolbar item)
-                IOSChannelIndicator(channel: engine.channel)
-                    .fixedSize()
-                    .opacity(engine.channel != .rgb ? 1 : 0)
-                    .padding(.leading, 6)
-                    .animation(.easeInOut(duration: 0.25), value: engine.channel)
-
-                Spacer(minLength: 4)
-
-                // OCIO Pipeline button
-                Button {
-                    showPipeline.toggle()
-                } label: {
-                    Image("opencolorio-icon-white")
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 16, height: 16)
-                        .foregroundStyle(.primary)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Show color pipeline")
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
-        .padding(.horizontal, 12)
+        .frame(height: (isRegular || verticalIsCompact) ? 48 : 104)
         .padding(.top, 6)
+    }
+
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    private var verticalIsCompact: Bool { verticalSizeClass == .compact }
+
+    // Open menu: circular Liquid Glass "+" button
+    private var openMenuButton: some View {
+        Menu {
+            Button {
+                showFileImporter = true
+            } label: {
+                Label("Open File…", systemImage: "folder")
+            }
+            PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
+                Label("Choose from Photos…", systemImage: "photo.on.rectangle")
+            }
+            Divider()
+            Menu("Channel") { channelMenuItems }
+            if !engine.isUsingBundledConfig {
+                Button("Revert to Built-in Config") { engine.revertToBuiltInConfig() }
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 17, weight: .medium))
+                .frame(width: 40, height: 40)
+                .compatGlassInteractive(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open")
+    }
+
+    private var hdrButton: some View {
+        Button {
+            showEDRInfo.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "sun.max.fill")
+                    .foregroundStyle(engine.potentialEDRHeadroom > 1.0 ? .yellow : .primary)
+                Text(engine.potentialEDRHeadroom > 1.0 ? "HDR" : "SDR")
+                    .font(.caption)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .compatGlassInteractive(in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Extended Dynamic Range Info")
+    }
+
+    private var ocioButton: some View {
+        Button {
+            showPipeline.toggle()
+        } label: {
+            Image("opencolorio-icon-white")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 20, height: 20)
+                .foregroundStyle(.primary)
+                .frame(width: 40, height: 40)
+                .compatGlassInteractive(in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Show color pipeline")
+    }
+
+    private var channelBadge: some View {
+        IOSChannelIndicator(channel: engine.channel)
+            .fixedSize()
+            .opacity(engine.channel != .rgb ? 1 : 0)
+            .frame(width: engine.channel != .rgb ? nil : 0)
+            .animation(.easeInOut(duration: 0.25), value: engine.channel)
+    }
+
+    private func exposureControls(compact: Bool) -> some View {
+        HStack(spacing: 10) {
+            Text("Exposure:")
+                .font(.caption)
+                .lineLimit(1)
+                .fixedSize()
+
+            IOSExposureSlider(value: $engine.exposure) { editing in
+                engine.isExposureScrubbing = editing
+            }
+            .frame(minWidth: 80, idealWidth: 200, maxWidth: compact ? .infinity : 200)
+            .frame(height: 24)
+
+            Text(String(format: "%.1f", engine.exposure))
+                .font(.caption)
+                .monospacedDigit()
+                .frame(width: 35, alignment: .trailing)
+
+            Button(action: { engine.exposure = 0 }) {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Reset exposure")
+        }
+    }
+
+    private var compactTopBar: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                openMenuButton
+                Spacer(minLength: 8)
+                hdrButton
+                channelBadge
+                ocioButton
+            }
+            exposureControls(compact: true)
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .compatGlass(in: Capsule())
+        }
+    }
+
+    private var wideTopBar: some View {
+        HStack(spacing: 10) {
+            openMenuButton
+            Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                exposureControls(compact: false)
+                Divider()
+                    .frame(height: 16)
+                    .padding(.horizontal, 4)
+                Button {
+                    showEDRInfo.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sun.max.fill")
+                            .foregroundStyle(engine.potentialEDRHeadroom > 1.0 ? .yellow : .primary)
+                        Text(engine.potentialEDRHeadroom > 1.0 ? "HDR" : "SDR")
+                            .font(.caption)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Extended Dynamic Range Info")
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .compatGlass(in: Capsule())
+            channelBadge
+            Spacer(minLength: 8)
+            ocioButton
+        }
     }
 }
 
@@ -360,56 +414,51 @@ struct IOSImageInfoBar: View {
     @GestureState private var dragTranslation: CGSize = .zero
 
     var body: some View {
-        HStack(spacing: 14) {
-            Label("\(info.width) × \(info.height)", systemImage: "ruler")
-
-            pillDivider()
-
-            Label("\(info.channels) ch", systemImage: "square.stack.3d.up")
-
-            pillDivider()
-
-            Label("\(info.bitDepth)-bit", systemImage: "number")
-
-            pillDivider()
-
-            Label(engine.selectedInputSpace.isEmpty ? info.detectedColorSpace : engine.selectedInputSpace,
-                  systemImage: "paintpalette")
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            if engine.maxLuminance > 0 {
-                let nits = engine.maxLuminance
+        VStack(spacing: 5) {
+            HStack(spacing: 12) {
+                Label("\(info.width) × \(info.height)", systemImage: "ruler")
                 pillDivider()
-                Label(String(format: "%.0f nits", nits), systemImage: "lightbulb.max")
-                    .monospacedDigit()
+                Label("\(info.channels) ch", systemImage: "square.stack.3d.up")
+                pillDivider()
+                Label("\(info.bitDepth)-bit", systemImage: "number")
             }
 
-            if info.layerNames.count > 1 {
-                pillDivider()
-                Menu {
-                    ForEach(info.layerNames, id: \.self) { name in
-                        Button(action: { engine.selectedLayer = name }) {
-                            if name == engine.selectedLayer {
-                                Label(name.isEmpty ? "RGBA" : name, systemImage: "checkmark")
-                            } else {
-                                Text(name.isEmpty ? "RGBA" : name)
+            HStack(spacing: 12) {
+                Label(engine.selectedInputSpace.isEmpty ? info.detectedColorSpace : engine.selectedInputSpace,
+                      systemImage: "paintpalette")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                if engine.maxLuminance > 0 {
+                    pillDivider()
+                    Label(String(format: "%.0f nits", engine.maxLuminance), systemImage: "lightbulb.max")
+                        .monospacedDigit()
+                }
+
+                if info.layerNames.count > 1 {
+                    pillDivider()
+                    Menu {
+                        ForEach(info.layerNames, id: \.self) { name in
+                            Button(action: { engine.selectedLayer = name }) {
+                                if name == engine.selectedLayer {
+                                    Label(name.isEmpty ? "RGBA" : name, systemImage: "checkmark")
+                                } else {
+                                    Text(name.isEmpty ? "RGBA" : name)
+                                }
                             }
                         }
+                    } label: {
+                        Label(engine.selectedLayer.isEmpty ? "RGBA" : engine.selectedLayer,
+                              systemImage: "square.stack.layers.below.rectangle")
+                            .lineLimit(1)
                     }
-                } label: {
-                    Label(engine.selectedLayer.isEmpty ? "RGBA" : engine.selectedLayer,
-                          systemImage: "square.stack.layers.below.rectangle")
-                        .lineLimit(1)
-                        .truncationMode(.tail)
                 }
-                .frame(maxWidth: 120)
             }
         }
         .font(.system(size: 11, weight: .medium))
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .compatGlass(in: Capsule())
+        .compatGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .offset(x: storedOffset.width + dragTranslation.width,
                 y: storedOffset.height + dragTranslation.height)
         .gesture(
