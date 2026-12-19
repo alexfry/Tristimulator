@@ -1,0 +1,317 @@
+//
+//  IOSMetalEDRView.swift
+//  TristimulatoriOS
+//
+
+import Metal
+import MetalKit
+import simd
+import SwiftUI
+import UIKit
+
+struct IOSMetalEDRView: UIViewRepresentable {
+    let engine: IOSImageEngine
+    let onSingleTap: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(engine: engine, onSingleTap: onSingleTap)
+    }
+
+    func makeUIView(context: Context) -> MTKView {
+        let mtkView = MTKView(frame: .zero, device: engine.device ?? MTLCreateSystemDefaultDevice())
+        mtkView.delegate = context.coordinator
+        mtkView.colorPixelFormat = .rgba16Float
+        mtkView.framebufferOnly = false
+        mtkView.enableSetNeedsDisplay = true
+        mtkView.isPaused = true
+        mtkView.backgroundColor = .black
+        mtkView.isOpaque = true
+
+        if let metalLayer = mtkView.layer as? CAMetalLayer {
+            metalLayer.pixelFormat = .rgba16Float
+            metalLayer.wantsExtendedDynamicRangeContent = true
+            metalLayer.colorspace = iosColorSpace(for: engine.metalSurfaceIdentifier)
+        }
+
+        let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePinch(_:)))
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
+        singleTap.numberOfTapsRequired = 1
+        singleTap.require(toFail: doubleTap)
+
+        pinch.delegate = context.coordinator
+        pan.delegate = context.coordinator
+
+        mtkView.addGestureRecognizer(pinch)
+        mtkView.addGestureRecognizer(pan)
+        mtkView.addGestureRecognizer(doubleTap)
+        mtkView.addGestureRecognizer(singleTap)
+
+        context.coordinator.mtkView = mtkView
+        return mtkView
+    }
+
+    func updateUIView(_ uiView: MTKView, context: Context) {
+        context.coordinator.engine = engine
+        context.coordinator.onSingleTap = onSingleTap
+
+        if let metalLayer = uiView.layer as? CAMetalLayer {
+            metalLayer.wantsExtendedDynamicRangeContent = true
+            let desired = iosColorSpace(for: engine.metalSurfaceIdentifier)
+            if metalLayer.colorspace != desired {
+                metalLayer.colorspace = desired
+            }
+        }
+        if let screen = uiView.window?.windowScene?.screen {
+            engine.updateEDRHeadroom(screen: screen)
+        }
+        if context.coordinator.lastRevision != engine.renderRevision {
+            context.coordinator.lastRevision = engine.renderRevision
+            uiView.setNeedsDisplay()
+        }
+    }
+
+    final class Coordinator: NSObject, MTKViewDelegate, UIGestureRecognizerDelegate {
+        var engine: IOSImageEngine
+        var onSingleTap: () -> Void
+        weak var mtkView: MTKView?
+        var lastRevision: UInt64 = 0
+
+        private var commandQueue: MTLCommandQueue?
+        private var pipelineState: MTLRenderPipelineState?
+        private var samplerState: MTLSamplerState?
+        private var transformedTexture: MTLTexture?
+
+        // Interactive zoom/pan state (1.0 = aspect-fit)
+        private var zoomScale: CGFloat = 1.0
+        private var panOffset: CGPoint = .zero
+        private var pinchStartScale: CGFloat = 1.0
+        private var panStartOffset: CGPoint = .zero
+
+        struct Vertex {
+            var position: SIMD2<Float>
+            var texCoord: SIMD2<Float>
+        }
+
+        struct Uniforms {
+            var maxEDRHeadroom: Float
+            var padding: SIMD3<Float>
+        }
+
+        init(engine: IOSImageEngine, onSingleTap: @escaping () -> Void) {
+            self.engine = engine
+            self.onSingleTap = onSingleTap
+            super.init()
+            if let device = engine.device {
+                commandQueue = device.makeCommandQueue()
+                setupRenderPipeline(device: device)
+            }
+        }
+
+        private func setupRenderPipeline(device: MTLDevice) {
+            guard let library = device.makeDefaultLibrary(),
+                  let vfn = library.makeFunction(name: "vertexShader"),
+                  let ffn = library.makeFunction(name: "fragmentShader") else {
+                return
+            }
+            let desc = MTLRenderPipelineDescriptor()
+            desc.vertexFunction = vfn
+            desc.fragmentFunction = ffn
+            desc.colorAttachments[0].pixelFormat = .rgba16Float
+            desc.colorAttachments[0].isBlendingEnabled = false
+            pipelineState = try? device.makeRenderPipelineState(descriptor: desc)
+
+            let samp = MTLSamplerDescriptor()
+            samp.minFilter = .linear
+            samp.magFilter = .linear
+            samp.mipFilter = .notMipmapped
+            samp.sAddressMode = .clampToEdge
+            samp.tAddressMode = .clampToEdge
+            samplerState = device.makeSamplerState(descriptor: samp)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            (gestureRecognizer is UIPinchGestureRecognizer && otherGestureRecognizer is UIPanGestureRecognizer)
+                || (gestureRecognizer is UIPanGestureRecognizer && otherGestureRecognizer is UIPinchGestureRecognizer)
+        }
+
+        @objc func handleSingleTap(_ gr: UITapGestureRecognizer) {
+            onSingleTap()
+        }
+
+        @objc func handleDoubleTap(_ gr: UITapGestureRecognizer) {
+            if abs(zoomScale - 1.0) > 0.05 || hypot(panOffset.x, panOffset.y) > 4 {
+                zoomScale = 1.0
+                panOffset = .zero
+            } else {
+                // Zoom to ~2.5x or 1:1 native pixels if larger
+                zoomScale = 2.5
+                panOffset = .zero
+            }
+            mtkView?.setNeedsDisplay()
+        }
+
+        @objc func handlePinch(_ gr: UIPinchGestureRecognizer) {
+            switch gr.state {
+            case .began:
+                pinchStartScale = zoomScale
+            case .changed:
+                let next = max(0.5, min(20.0, pinchStartScale * gr.scale))
+                zoomScale = next
+                mtkView?.setNeedsDisplay()
+            case .ended, .cancelled:
+                if zoomScale < 1.0 {
+                    zoomScale = 1.0
+                    panOffset = .zero
+                    mtkView?.setNeedsDisplay()
+                }
+            default:
+                break
+            }
+        }
+
+        @objc func handlePan(_ gr: UIPanGestureRecognizer) {
+            guard zoomScale > 1.01 else { return }
+            switch gr.state {
+            case .began:
+                panStartOffset = panOffset
+            case .changed:
+                let t = gr.translation(in: mtkView)
+                panOffset = CGPoint(x: panStartOffset.x + t.x, y: panStartOffset.y + t.y)
+                mtkView?.setNeedsDisplay()
+            default:
+                break
+            }
+        }
+
+        func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+            view.setNeedsDisplay()
+        }
+
+        func draw(in view: MTKView) {
+            guard let commandQueue,
+                  let pipelineState,
+                  let samplerState,
+                  let drawable = view.currentDrawable,
+                  let rpd = view.currentRenderPassDescriptor else {
+                return
+            }
+
+            rpd.colorAttachments[0].loadAction = .clear
+            rpd.colorAttachments[0].clearColor = MTLClearColor(red: 0.04, green: 0.04, blue: 0.04, alpha: 1.0)
+
+            guard let commandBuffer = commandQueue.makeCommandBuffer() else { return }
+
+            guard let sourceTex = engine.sourceTexture else {
+                if let enc = commandBuffer.makeRenderCommandEncoder(descriptor: rpd) {
+                    enc.endEncoding()
+                }
+                commandBuffer.present(drawable)
+                commandBuffer.commit()
+                return
+            }
+
+            // Ensure intermediate rgba16Float output texture matches source dimensions
+            var displayTexture = sourceTex
+            if let gpu = engine.gpuProcessor, engine.isPipelineReady, let device = view.device {
+                if transformedTexture == nil
+                    || transformedTexture?.width != sourceTex.width
+                    || transformedTexture?.height != sourceTex.height {
+                    let td = MTLTextureDescriptor.texture2DDescriptor(
+                        pixelFormat: .rgba16Float,
+                        width: sourceTex.width,
+                        height: sourceTex.height,
+                        mipmapped: false
+                    )
+                    td.usage = [.shaderRead, .shaderWrite]
+                    td.storageMode = .private
+                    transformedTexture = device.makeTexture(descriptor: td)
+                }
+                if let outTex = transformedTexture,
+                   gpu.encodeTransform(
+                    into: commandBuffer,
+                    input: sourceTex,
+                    output: outTex,
+                    exposure: engine.exposure,
+                    channelMask: engine.channel.mask
+                   ) {
+                    displayTexture = outTex
+                }
+            }
+
+            // Aspect-fit + zoom/pan quad in NDC
+            let viewW = max(Float(view.bounds.width), 1)
+            let viewH = max(Float(view.bounds.height), 1)
+            let imgAspect = Float(displayTexture.width) / max(Float(displayTexture.height), 1)
+            let viewAspect = viewW / viewH
+
+            var scaleX: Float = 1.0
+            var scaleY: Float = 1.0
+            if imgAspect > viewAspect {
+                scaleY = viewAspect / imgAspect
+            } else {
+                scaleX = imgAspect / viewAspect
+            }
+
+            let z = Float(zoomScale)
+            scaleX *= z
+            scaleY *= z
+
+            let tx = Float(panOffset.x) * 2.0 / viewW
+            let ty = -Float(panOffset.y) * 2.0 / viewH
+
+            var vertices: [Vertex] = [
+                Vertex(position: SIMD2(-scaleX + tx, -scaleY + ty), texCoord: SIMD2(0, 1)),
+                Vertex(position: SIMD2(-scaleX + tx,  scaleY + ty), texCoord: SIMD2(0, 0)),
+                Vertex(position: SIMD2( scaleX + tx, -scaleY + ty), texCoord: SIMD2(1, 1)),
+                Vertex(position: SIMD2( scaleX + tx,  scaleY + ty), texCoord: SIMD2(1, 0))
+            ]
+
+            let headroom = Float(view.window?.windowScene?.screen.potentialEDRHeadroom ?? engine.potentialEDRHeadroom)
+            var uniforms = Uniforms(maxEDRHeadroom: max(headroom, 1.0), padding: SIMD3<Float>(0, 0, 0))
+
+            if let enc = commandBuffer.makeRenderCommandEncoder(descriptor: rpd) {
+                enc.setRenderPipelineState(pipelineState)
+                enc.setVertexBytes(&vertices, length: MemoryLayout<Vertex>.stride * vertices.count, index: 0)
+                enc.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
+                enc.setFragmentTexture(displayTexture, index: 0)
+                enc.setFragmentSamplerState(samplerState, index: 0)
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                enc.endEncoding()
+            }
+
+            commandBuffer.present(drawable)
+            commandBuffer.commit()
+        }
+    }
+}
+
+func iosColorSpace(for identifier: String) -> CGColorSpace? {
+    switch identifier {
+    case "displayP3":
+        return CGColorSpace(name: CGColorSpace.displayP3)
+    case "extendedDisplayP3":
+        return CGColorSpace(name: CGColorSpace.extendedDisplayP3)
+    case "linearDisplayP3":
+        return CGColorSpace(name: CGColorSpace.linearDisplayP3)
+    case "extendedLinearDisplayP3":
+        return CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+    case "sRGB":
+        return CGColorSpace(name: CGColorSpace.sRGB)
+    case "extendedSRGB":
+        return CGColorSpace(name: CGColorSpace.extendedSRGB)
+    case "itur_709":
+        return CGColorSpace(name: CGColorSpace.itur_709)
+    case "itur_2020":
+        return CGColorSpace(name: CGColorSpace.itur_2020)
+    case "itur_2100_HLG":
+        return CGColorSpace(name: CGColorSpace.itur_2100_HLG)
+    case "itur_2100_PQ":
+        return CGColorSpace(name: CGColorSpace.itur_2100_PQ)
+    default:
+        return CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+    }
+}

@@ -7,7 +7,9 @@
 
 import Foundation
 import Metal
+#if os(macOS)
 import AppKit
+#endif
 
 class OCIOGPUProcessor {
     private let device: MTLDevice

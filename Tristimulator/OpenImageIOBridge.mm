@@ -348,8 +348,11 @@ ReadEXRTextureDirectly(const char *filename,
                                                               height:(NSUInteger)outHeight
                                                            mipmapped:NO];
         desc.usage       = MTLTextureUsageShaderRead;
-        desc.storageMode = [device hasUnifiedMemory] ? MTLStorageModeShared
-                                                     : MTLStorageModeManaged;
+#if TARGET_OS_OSX
+        desc.storageMode = [device hasUnifiedMemory] ? MTLStorageModeShared : MTLStorageModeManaged;
+#else
+        desc.storageMode = MTLStorageModeShared;
+#endif
         id<MTLTexture> texture = [device newTextureWithDescriptor:desc];
         if (!texture) return nil;
 
@@ -820,8 +823,11 @@ static ImageBuf ExtractLayerRGBA(const ImageBuf &src, const std::string &layer) 
                                                           height:(NSUInteger)outHeight
                                                        mipmapped:NO];
     desc.usage       = MTLTextureUsageShaderRead;
-    desc.storageMode = [device hasUnifiedMemory] ? MTLStorageModeShared
-                                                 : MTLStorageModeManaged;
+#if TARGET_OS_OSX
+    desc.storageMode = [device hasUnifiedMemory] ? MTLStorageModeShared : MTLStorageModeManaged;
+#else
+    desc.storageMode = MTLStorageModeShared;
+#endif
 
     id<MTLTexture> texture = [device newTextureWithDescriptor:desc];
     if (!texture) { return nil; }
@@ -1225,8 +1231,11 @@ static ImageBuf ExtractLayerRGBA(const ImageBuf &src, const std::string &layer) 
     // Apple Silicon has unified CPU/GPU memory.  Shared storage lets
     // replaceRegion: write directly to that memory without a managed sync copy.
     // Fall back to Managed on discrete-GPU Macs where the two heaps are separate.
-    desc.storageMode = [device hasUnifiedMemory] ? MTLStorageModeShared
-                                                 : MTLStorageModeManaged;
+#if TARGET_OS_OSX
+    desc.storageMode = [device hasUnifiedMemory] ? MTLStorageModeShared : MTLStorageModeManaged;
+#else
+    desc.storageMode = MTLStorageModeShared;
+#endif
     id<MTLTexture> texture = [device newTextureWithDescriptor:desc];
     if (!texture) return nil;
 
