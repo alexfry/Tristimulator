@@ -2,6 +2,12 @@
 //  IOSContentView.swift
 //  TristimulatoriOS
 //
+//  Touch adaptation of the desktop document window (DocumentContentView):
+//  the image fills the screen, the desktop toolbar controls (Exposure,
+//  HDR/SDR, channel indicator, OCIO Pipeline) float over the top as a glass
+//  bar, and the desktop ImageInfoBar pill floats over the bottom. Tapping the
+//  image toggles the chrome, like the desktop full-screen auto-hide.
+//
 
 import PhotosUI
 import SwiftUI
@@ -11,10 +17,10 @@ struct IOSContentView: View {
     @Bindable var engine: IOSImageEngine
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    @State private var showHUD = true
+    @State private var showChrome = true
     @State private var showFileImporter = false
-    @State private var showPipelineSheet = false
-    @State private var showInfoSheet = false
+    @State private var showPipeline = false
+    @State private var showEDRInfo = false
     @State private var selectedPhotoItem: PhotosPickerItem?
 
     private var supportedImportTypes: [UTType] {
@@ -23,31 +29,37 @@ struct IOSContentView: View {
         return types
     }
 
+    private var isRegular: Bool { horizontalSizeClass == .regular }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
             if engine.sourceTexture != nil {
                 IOSMetalEDRView(engine: engine) {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showHUD.toggle()
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        showChrome.toggle()
                     }
                 }
                 .ignoresSafeArea()
+                .contextMenu { channelMenuItems }
             } else {
-                emptyLandingView
+                emptyState
             }
 
             if engine.isLoading {
-                ProgressView("Decoding...")
+                ProgressView("Decoding…")
                     .padding(.horizontal, 20)
                     .padding(.vertical, 14)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    .compatGlass(in: RoundedRectangle(cornerRadius: 14))
             }
 
-            if showHUD && engine.sourceTexture != nil {
+            if engine.sourceTexture != nil {
                 VStack(spacing: 0) {
-                    topHUDBar
+                    if showChrome {
+                        topBar
+                            .transition(.opacity)
+                    }
                     Spacer()
                     if let err = engine.statusError {
                         Text(err)
@@ -58,11 +70,20 @@ struct IOSContentView: View {
                             .background(.red.opacity(0.8), in: Capsule())
                             .padding(.bottom, 8)
                     }
-                    bottomHUDBar
+                    if showChrome, let info = engine.imageInfo {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            IOSImageInfoBar(engine: engine, info: info)
+                                .padding(.horizontal, 12)
+                        }
+                        .scrollClipDisabled()
+                        .defaultScrollAnchor(.center)
+                            .padding(.bottom, 12)
+                            .transition(.opacity)
+                    }
                 }
-                .transition(.opacity)
             }
         }
+        .statusBarHidden(!showChrome || engine.sourceTexture == nil)
         .fileImporter(
             isPresented: $showFileImporter,
             allowedContentTypes: supportedImportTypes,
@@ -82,28 +103,51 @@ struct IOSContentView: View {
                 selectedPhotoItem = nil
             }
         }
-        .sheet(isPresented: $showPipelineSheet) {
-            IOSPipelineSheet(engine: engine)
-                .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showPipeline) {
+            IOSColorPipelineView(engine: engine)
+                .presentationDetents(isRegular ? [.large] : [.medium, .large])
+                .presentationBackground(.regularMaterial)
+                .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showInfoSheet) {
-            IOSImageInfoSheet(engine: engine)
-                .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showEDRInfo) {
+            ScrollView {
+                IOSEDRInfoView(engine: engine)
+                    .padding()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
     }
 
-    private var emptyLandingView: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 8) {
-                Image(systemName: "cube.transparent")
-                    .font(.system(size: 52, weight: .light))
-                    .foregroundStyle(.white.opacity(0.9))
-                Text("Tristimulator")
-                    .font(.largeTitle.weight(.semibold))
-                Text("OpenEXR & OpenColorIO \(engine.ocioVersion)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+    // MARK: - Channel menu (desktop Image menu items)
+
+    @ViewBuilder private var channelMenuItems: some View {
+        ForEach(IOSViewChannel.allCases) { ch in
+            Button {
+                engine.channel = ch
+            } label: {
+                if engine.channel == ch {
+                    Label(ch.menuTitle, systemImage: "checkmark")
+                } else {
+                    Text(ch.menuTitle)
+                }
             }
+        }
+    }
+
+    // MARK: - Empty state
+
+    private var emptyState: some View {
+        VStack(spacing: 20) {
+            Image("AppIconImage")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 96, height: 96)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .accessibilityHidden(true)
+
+            Text("Tristimulator")
+                .font(.title2.weight(.semibold))
 
             if let err = engine.statusError {
                 Text(err)
@@ -117,274 +161,338 @@ struct IOSContentView: View {
                 Button {
                     showFileImporter = true
                 } label: {
-                    Label("Open from Files", systemImage: "folder")
-                        .frame(maxWidth: 260)
+                    Label("Open…", systemImage: "folder")
+                        .frame(minWidth: 200)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
 
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
-                    Label("Open from Photos", systemImage: "photo.on.rectangle")
-                        .frame(maxWidth: 260)
+                    Label("Open from Photos…", systemImage: "photo.on.rectangle")
+                        .frame(minWidth: 200)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
-
-                if engine.hasSampleEXR {
-                    Button {
-                        Task { await engine.loadSampleEXR() }
-                    } label: {
-                        Label("Load Sample EXR", systemImage: "sparkles")
-                            .frame(maxWidth: 260)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                }
             }
-
-            edrBadge
-                .padding(.top, 8)
         }
         .padding(32)
     }
 
-    private var edrBadge: some View {
-        let isHDR = engine.potentialEDRHeadroom > 1.05
-        let label = isHDR
-            ? String(format: "EDR %.1f× (max %.1f×)", engine.currentEDRHeadroom, engine.potentialEDRHeadroom)
-            : "SDR 1.0×"
-        return Text(label)
-            .font(.caption2.monospacedDigit().weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(isHDR ? Color.orange.opacity(0.25) : Color.white.opacity(0.12), in: Capsule())
-            .foregroundStyle(isHDR ? .orange : .secondary)
-    }
+    // MARK: - Top bar (desktop toolbar / full-screen ImageToolbar)
 
-    private var topHUDBar: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(engine.imageInfo?.filename ?? "Untitled")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    if let info = engine.imageInfo {
-                        Text("\(info.width)×\(info.height)")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+    private var topBar: some View {
+        VStack(spacing: 4) {
+            // Window title equivalent
+            Text(engine.imageInfo?.filename ?? "Tristimulator")
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 40)
+
+            HStack(spacing: 0) {
+                // Open menu (File > Open equivalent)
+                Menu {
+                    Button {
+                        showFileImporter = true
+                    } label: {
+                        Label("Open…", systemImage: "folder")
                     }
-                    edrBadge
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            Button {
-                showFileImporter = true
-            } label: {
-                Image(systemName: "folder")
-            }
-            .accessibilityLabel("Open from Files")
-
-            PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
-                Image(systemName: "photo")
-            }
-            .accessibilityLabel("Open from Photos")
-
-            Button {
-                showInfoSheet = true
-            } label: {
-                Image(systemName: "info.circle")
-            }
-            .accessibilityLabel("Image Info")
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
-    }
-
-    private var bottomHUDBar: some View {
-        VStack(spacing: 10) {
-            // Exposure row
-            HStack(spacing: 10) {
-                Button {
-                    engine.exposure = 0.0
+                    PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
+                        Label("Open from Photos…", systemImage: "photo.on.rectangle")
+                    }
+                    Divider()
+                    Menu("Channel") { channelMenuItems }
+                    if !engine.isUsingBundledConfig {
+                        Button("Revert to Built-in Config") { engine.revertToBuiltInConfig() }
+                    }
                 } label: {
-                    Text(String(format: "%+.1f EV", engine.exposure))
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .frame(width: 64)
+                    Image(systemName: "folder")
+                        .frame(width: 28, height: 28)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
+                .buttonStyle(.borderless)
 
-                Slider(value: $engine.exposure, in: -10...10, step: 0.1)
-                    .tint(.white)
-            }
+                Spacer(minLength: 4)
 
-            // Channel pills + OCIO pipeline button
-            HStack(spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(IOSViewChannel.allCases) { ch in
-                            Button {
-                                engine.channel = ch
-                            } label: {
-                                Text(ch.rawValue)
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
-                                    .background(
-                                        engine.channel == ch ? Color.white : Color.white.opacity(0.14),
-                                        in: Capsule()
-                                    )
-                                    .foregroundStyle(engine.channel == ch ? .black : .white)
-                            }
-                            .buttonStyle(.plain)
+                // Exposure pill
+                HStack(spacing: 8) {
+                    Text("Exposure:")
+                        .font(.caption)
+                        .lineLimit(1)
+                        .fixedSize()
+
+                    IOSExposureSlider(value: $engine.exposure)
+                        .frame(minWidth: 80, idealWidth: 200, maxWidth: isRegular ? 200 : .infinity)
+                        .frame(height: 24)
+
+                    Text(String(format: "%.1f", engine.exposure))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .frame(width: 35, alignment: .trailing)
+
+                    Button(action: { engine.exposure = 0 }) {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Reset exposure")
+
+                    Divider()
+                        .frame(height: 16)
+                        .padding(.horizontal, 4)
+
+                    Button {
+                        showEDRInfo.toggle()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sun.max.fill")
+                                .foregroundStyle(engine.potentialEDRHeadroom > 1.0 ? .yellow : .primary)
+                            Text(engine.potentialEDRHeadroom > 1.0 ? "HDR" : "SDR")
+                                .font(.caption)
                         }
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Extended Dynamic Range Info")
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .compatGlass(in: Capsule())
 
+                // Channel indicator (desktop principal toolbar item)
+                IOSChannelIndicator(channel: engine.channel)
+                    .fixedSize()
+                    .opacity(engine.channel != .rgb ? 1 : 0)
+                    .padding(.leading, 6)
+                    .animation(.easeInOut(duration: 0.25), value: engine.channel)
+
+                Spacer(minLength: 4)
+
+                // OCIO Pipeline button
                 Button {
-                    showPipelineSheet = true
+                    showPipeline.toggle()
                 } label: {
-                    Label(
-                        horizontalSizeClass == .regular ? "\(engine.selectedView)" : "OCIO",
-                        systemImage: "slider.horizontal.3"
-                    )
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
+                    Image("opencolorio-icon-white")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 16, height: 16)
+                        .foregroundStyle(.primary)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Show color pipeline")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
+}
+
+// MARK: - Exposure slider with desktop tick marks (21 ticks, -10…+10)
+
+struct IOSExposureSlider: View {
+    @Binding var value: Float
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Slider(
+                value: Binding(get: { Double(value) }, set: { value = Float($0) }),
+                in: -10...10
+            )
+            GeometryReader { geo in
+                let inset: CGFloat = 14
+                let usable = max(geo.size.width - inset * 2, 1)
+                ZStack(alignment: .topLeading) {
+                    ForEach(0..<21, id: \.self) { i in
+                        Rectangle()
+                            .fill(Color.secondary.opacity(i == 10 ? 0.8 : 0.4))
+                            .frame(width: 1, height: i == 10 ? 5 : 3)
+                            .offset(x: inset + usable * CGFloat(i) / 20.0)
+                    }
+                }
+            }
+            .frame(height: 5)
+        }
+    }
+}
+
+// MARK: - Channel indicator (desktop ChannelIndicator)
+
+struct IOSChannelIndicator: View {
+    let channel: IOSViewChannel
+
+    private var tintColor: Color {
+        switch channel {
+        case .red:       return .red
+        case .green:     return .green
+        case .blue:      return .blue
+        case .luma:      return .white
+        case .alpha:     return .white
+        case .rgb:       return .clear
+        }
+    }
+
+    var body: some View {
+        Text(channel.indicatorLabel)
+            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .foregroundStyle(channel == .luma ? Color.black : Color.primary)
+            .frame(width: 28, height: 28)
+            .compatGlassTintedCircle(tint: tintColor)
+    }
+}
+
+// MARK: - Info bar pill (desktop ImageInfoBar)
+
+struct IOSImageInfoBar: View {
+    @Bindable var engine: IOSImageEngine
+    let info: IOSImageInfo
+
+    @State private var storedOffset: CGSize = .zero
+    @GestureState private var dragTranslation: CGSize = .zero
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Label("\(info.width) × \(info.height)", systemImage: "ruler")
+
+            pillDivider()
+
+            Label("\(info.channels) ch", systemImage: "square.stack.3d.up")
+
+            pillDivider()
+
+            Label("\(info.bitDepth)-bit", systemImage: "number")
+
+            pillDivider()
+
+            Label(engine.selectedInputSpace.isEmpty ? info.detectedColorSpace : engine.selectedInputSpace,
+                  systemImage: "paintpalette")
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            if engine.maxLuminance > 0 {
+                let nits = engine.maxLuminance
+                pillDivider()
+                Label(String(format: "%.0f nits", nits), systemImage: "lightbulb.max")
+                    .monospacedDigit()
+            }
+
+            if info.layerNames.count > 1 {
+                pillDivider()
+                Menu {
+                    ForEach(info.layerNames, id: \.self) { name in
+                        Button(action: { engine.selectedLayer = name }) {
+                            if name == engine.selectedLayer {
+                                Label(name.isEmpty ? "RGBA" : name, systemImage: "checkmark")
+                            } else {
+                                Text(name.isEmpty ? "RGBA" : name)
+                            }
+                        }
+                    }
+                } label: {
+                    Label(engine.selectedLayer.isEmpty ? "RGBA" : engine.selectedLayer,
+                          systemImage: "square.stack.layers.below.rectangle")
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(maxWidth: 120)
+            }
+        }
+        .font(.system(size: 11, weight: .medium))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .compatGlass(in: Capsule())
+        .offset(x: storedOffset.width + dragTranslation.width,
+                y: storedOffset.height + dragTranslation.height)
+        .gesture(
+            DragGesture(minimumDistance: 2)
+                .updating($dragTranslation) { value, state, _ in
+                    state = value.translation
+                }
+                .onEnded { value in
+                    storedOffset.width += value.translation.width
+                    storedOffset.height += value.translation.height
+                }
+        )
+    }
+
+    private func pillDivider() -> some View {
+        Rectangle()
+            .fill(.separator)
+            .frame(width: 1, height: 11)
+    }
+}
+
+// MARK: - EDR info (desktop EDRInfoView)
+
+struct IOSEDRInfoView: View {
+    let engine: IOSImageEngine
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Image(systemName: "sun.max.fill")
+                    .foregroundStyle(.yellow)
+                    .font(.title2)
+                Text("Extended Dynamic Range Info")
+                    .font(.headline)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 12) {
+                IOSInfoRow(
+                    label: "Maximum Potential EDR Headroom",
+                    value: String(format: "%.2f", engine.potentialEDRHeadroom),
+                    description: "Maximum EDR value this display can achieve"
+                )
+                IOSInfoRow(
+                    label: "Current EDR Headroom",
+                    value: String(format: "%.2f", engine.currentEDRHeadroom),
+                    description: "Current available EDR headroom"
+                )
+                IOSInfoRow(
+                    label: "HDR Capable",
+                    value: engine.potentialEDRHeadroom > 1.0 ? "Yes" : "No",
+                    description: "Whether the display supports HDR"
+                )
+                IOSInfoRow(
+                    label: "Display Status",
+                    value: engine.potentialEDRHeadroom > 1.0
+                        ? "EDR available (Max: \(String(format: "%.1f", engine.potentialEDRHeadroom))x)"
+                        : "SDR only",
+                    description: "Current display mode information"
+                )
+            }
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button("Refresh") {
+                    engine.updateEDRHeadroom()
                 }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
-        .frame(maxWidth: horizontalSizeClass == .regular ? 640 : .infinity)
-    }
-}
-
-private struct IOSPipelineSheet: View {
-    @Bindable var engine: IOSImageEngine
-    @Environment(\.dismiss) private var dismiss
-    @State private var spaceSearch = ""
-
-    private var filteredSpaces: [String] {
-        let q = spaceSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return engine.availableColorSpaces }
-        return engine.availableColorSpaces.filter { $0.localizedCaseInsensitiveContains(q) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Display & View") {
-                    Picker("Display", selection: $engine.selectedDisplay) {
-                        ForEach(engine.availableDisplays, id: \.self) { disp in
-                            Text(disp).tag(disp)
-                        }
-                    }
-                    Picker("View", selection: $engine.selectedView) {
-                        ForEach(engine.availableViews, id: \.self) { view in
-                            Text(view).tag(view)
-                        }
-                    }
-                }
-
-                if let layers = engine.imageInfo?.layerNames, layers.count > 1 {
-                    Section("EXR Layer") {
-                        Picker("Layer", selection: $engine.selectedLayer) {
-                            ForEach(layers, id: \.self) { layer in
-                                Text(layer.isEmpty ? "RGBA (default)" : layer).tag(layer)
-                            }
-                        }
-                    }
-                }
-
-                Section("Input Color Space (\(engine.availableColorSpaces.count))") {
-                    TextField("Filter color spaces...", text: $spaceSearch)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-
-                    ForEach(filteredSpaces, id: \.self) { space in
-                        Button {
-                            engine.selectedInputSpace = space
-                        } label: {
-                            HStack {
-                                Text(space)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                if space == engine.selectedInputSpace {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(.tint)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("OCIO Pipeline")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
             }
         }
     }
 }
 
-private struct IOSImageInfoSheet: View {
-    let engine: IOSImageEngine
-    @Environment(\.dismiss) private var dismiss
+private struct IOSInfoRow: View {
+    let label: String
+    let value: String
+    let description: String
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let info = engine.imageInfo {
-                    Section("Image") {
-                        LabeledContent("File", value: info.filename)
-                        LabeledContent("Dimensions", value: "\(info.width) × \(info.height)")
-                        LabeledContent("Channels", value: "\(info.channels)")
-                        LabeledContent("Bit Depth", value: "\(info.bitDepth)-bit")
-                        LabeledContent("Detected Space", value: info.detectedColorSpace.isEmpty ? "Unspecified" : info.detectedColorSpace)
-                        LabeledContent("HDR Source", value: info.isHDR ? "Yes" : "No")
-                    }
-                }
-
-                Section("Display & OCIO") {
-                    LabeledContent("OpenColorIO", value: engine.ocioVersion)
-                    LabeledContent("Config", value: engine.ocioConfigName)
-                    LabeledContent("Input Space", value: engine.selectedInputSpace)
-                    LabeledContent("Display", value: engine.selectedDisplay)
-                    LabeledContent("View", value: engine.selectedView)
-                    LabeledContent("Metal Surface", value: engine.metalSurfaceIdentifier)
-                    LabeledContent("Current EDR", value: String(format: "%.2f×", engine.currentEDRHeadroom))
-                    LabeledContent("Potential EDR", value: String(format: "%.2f×", engine.potentialEDRHeadroom))
-                }
-
-                if let attrs = engine.imageInfo?.attributes, !attrs.isEmpty {
-                    Section("Metadata (\(attrs.count))") {
-                        ForEach(attrs.keys.sorted(), id: \.self) { key in
-                            LabeledContent(key, value: attrs[key] ?? "")
-                        }
-                    }
-                }
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(label)
+                Spacer()
+                Text(value)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
-            .navigationTitle("Image Info")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
+            .font(.subheadline)
+            Text(description)
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
         }
     }
 }

@@ -147,8 +147,17 @@ struct IOSMetalEDRView: UIViewRepresentable {
                 zoomScale = 1.0
                 panOffset = .zero
             } else {
-                // Zoom to ~2.5x or 1:1 native pixels if larger
-                zoomScale = 2.5
+                // Actual Size: one image pixel per screen pixel (desktop "Actual Size")
+                if let view = mtkView, let tex = engine.sourceTexture, tex.width > 0 {
+                    let scale = view.window?.screen.scale ?? view.contentScaleFactor
+                    let viewPxW = view.bounds.width * scale
+                    let viewPxH = view.bounds.height * scale
+                    let fit = min(viewPxW / CGFloat(tex.width), viewPxH / CGFloat(tex.height))
+                    zoomScale = fit > 0 ? max(1.0, 1.0 / fit) : 1.0
+                    if zoomScale < 1.05 { zoomScale = 1.0 }
+                } else {
+                    zoomScale = 1.0
+                }
                 panOffset = .zero
             }
             mtkView?.setNeedsDisplay()
@@ -290,28 +299,29 @@ struct IOSMetalEDRView: UIViewRepresentable {
 }
 
 func iosColorSpace(for identifier: String) -> CGColorSpace? {
+    let name: CFString?
     switch identifier {
-    case "displayP3":
-        return CGColorSpace(name: CGColorSpace.displayP3)
-    case "extendedDisplayP3":
-        return CGColorSpace(name: CGColorSpace.extendedDisplayP3)
-    case "linearDisplayP3":
-        return CGColorSpace(name: CGColorSpace.linearDisplayP3)
-    case "extendedLinearDisplayP3":
-        return CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
-    case "sRGB":
-        return CGColorSpace(name: CGColorSpace.sRGB)
-    case "extendedSRGB":
-        return CGColorSpace(name: CGColorSpace.extendedSRGB)
-    case "itur_709":
-        return CGColorSpace(name: CGColorSpace.itur_709)
-    case "itur_2020":
-        return CGColorSpace(name: CGColorSpace.itur_2020)
-    case "itur_2100_HLG":
-        return CGColorSpace(name: CGColorSpace.itur_2100_HLG)
-    case "itur_2100_PQ":
-        return CGColorSpace(name: CGColorSpace.itur_2100_PQ)
-    default:
-        return CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+    case "displayP3": name = CGColorSpace.displayP3
+    case "extendedDisplayP3": name = CGColorSpace.extendedDisplayP3
+    case "linearDisplayP3": name = CGColorSpace.linearDisplayP3
+    case "extendedLinearDisplayP3": name = CGColorSpace.extendedLinearDisplayP3
+    case "sRGB": name = CGColorSpace.sRGB
+    case "extendedSRGB": name = CGColorSpace.extendedSRGB
+    case "linearSRGB": name = CGColorSpace.linearSRGB
+    case "extendedLinearSRGB": name = CGColorSpace.extendedLinearSRGB
+    case "genericRGBLinear": name = CGColorSpace.genericRGBLinear
+    case "adobeRGB1998": name = CGColorSpace.adobeRGB1998
+    case "dcip3": name = CGColorSpace.dcip3
+    case "itur_709": name = CGColorSpace.itur_709
+    case "itur_2020": name = CGColorSpace.itur_2020
+    case "itur_2100_HLG": name = CGColorSpace.itur_2100_HLG
+    case "itur_2100_PQ": name = CGColorSpace.itur_2100_PQ
+    case "rommrgb": name = CGColorSpace.rommrgb
+    case "extendedGray": name = CGColorSpace.extendedGray
+    case "linearGray": name = CGColorSpace.linearGray
+    case "extendedLinearGray": name = CGColorSpace.extendedLinearGray
+    default: name = nil
     }
+    if let name, let cs = CGColorSpace(name: name) { return cs }
+    return CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
 }

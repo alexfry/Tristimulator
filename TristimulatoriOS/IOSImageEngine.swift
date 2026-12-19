@@ -19,6 +19,30 @@ enum IOSViewChannel: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// Desktop Image-menu wording.
+    var menuTitle: String {
+        switch self {
+        case .rgb:   return "RGB"
+        case .red:   return "Red Channel"
+        case .green: return "Green Channel"
+        case .blue:  return "Blue Channel"
+        case .alpha: return "Alpha Channel"
+        case .luma:  return "Luminance"
+        }
+    }
+
+    /// Desktop ChannelIndicator letter ("" for normal RGB).
+    var indicatorLabel: String {
+        switch self {
+        case .rgb:   return ""
+        case .red:   return "R"
+        case .green: return "G"
+        case .blue:  return "B"
+        case .alpha: return "A"
+        case .luma:  return "Y"
+        }
+    }
+
     var mask: SIMD4<Float> {
         switch self {
         case .rgb:   return SIMD4<Float>(1, 1, 1, 0)
@@ -83,6 +107,53 @@ final class IOSImageEngine {
         }
     }
 
+    /// Working Space node (desktop "Intermediate Color Space").
+    var selectedWorkingSpace: String = ""
+
+    /// Source node mode: Color Space vs Inverse Display (desktop SourceTransformMode).
+    var sourceInverseDisplayMode: Bool = false {
+        didSet { if sourceInverseDisplayMode != oldValue { rebuildPipeline() } }
+    }
+    var sourceInverseDisplay: String = "" {
+        didSet {
+            if sourceInverseDisplay != oldValue {
+                if let cfg = ocioConfig {
+                    let v = cfg.defaultView(forDisplay: sourceInverseDisplay)
+                    sourceInverseView = v.isEmpty ? (cfg.viewNames(forDisplay: sourceInverseDisplay).first ?? "") : v
+                }
+                rebuildPipeline()
+            }
+        }
+    }
+    var sourceInverseView: String = "" {
+        didSet { if sourceInverseView != oldValue { rebuildPipeline() } }
+    }
+
+    /// Display node mode: Config vs ACES2 (desktop dynamicACES2Mode).
+    var dynamicACES2Mode: Bool = false {
+        didSet {
+            if dynamicACES2Mode != oldValue {
+                selectedMetalColorSpace = dynamicACES2Mode ? "extendedDisplayP3" : DisplaySurfaceMapping.shared.surface(forDisplay: selectedDisplay)
+                rebuildPipeline()
+            }
+        }
+    }
+    var dynamicACES2AutoNits: Bool = true {
+        didSet { if dynamicACES2AutoNits != oldValue { rebuildPipeline() } }
+    }
+    var dynamicACES2TargetNits: Float = 1000.0
+    private(set) var dynamicACES2PeakNits: Float = 100.0
+    var dynamicACES2Gamut: IOSACES2Gamut = .p3d65 {
+        didSet { if dynamicACES2Gamut != oldValue { rebuildPipeline() } }
+    }
+
+    /// Screen node: Metal Surface Output colour space identifier.
+    var selectedMetalColorSpace: String = "extendedLinearDisplayP3"
+
+    var configDescriptionText: String? { ocioConfig?.configDescription() }
+    private(set) var configDisplayPath: String = ""
+    private(set) var isUsingBundledConfig: Bool = true
+
     var selectedLayer: String = "" {
         didSet {
             if selectedLayer != oldValue, let url = currentFileURL {
@@ -110,9 +181,9 @@ final class IOSImageEngine {
     var currentEDRHeadroom: CGFloat = 1.0
     var potentialEDRHeadroom: CGFloat = 1.0
 
-    var metalSurfaceIdentifier: String {
-        DisplaySurfaceMapping.shared.surface(forDisplay: selectedDisplay)
-    }
+    var metalSurfaceIdentifier: String { selectedMetalColorSpace }
+
+    private(set) var maxLuminance: Float = 0
 
     var hasSampleEXR: Bool {
         sampleEXRURL != nil
@@ -157,6 +228,8 @@ final class IOSImageEngine {
             do {
                 let cfg = try OCIOConfig(path: candidate.path)
                 applyConfig(cfg, name: candidate.lastPathComponent)
+                configDisplayPath = "Built-in: \(candidate.lastPathComponent)"
+                isUsingBundledConfig = true
                 return
             } catch {
                 statusError = "OCIO config load failed: \(error.localizedDescription)"
@@ -164,6 +237,8 @@ final class IOSImageEngine {
         }
         if let raw = OCIOConfig.rawConfig() {
             applyConfig(raw, name: "Raw (built-in)")
+            configDisplayPath = "Built-in: Raw"
+            isUsingBundledConfig = true
         }
     }
 
@@ -173,12 +248,9 @@ final class IOSImageEngine {
         availableColorSpaces = cfg.colorSpaceNames()
         availableDisplays = cfg.displayNames()
 
-        // Prefer Display P3 HDR on iPhone XDR displays when present in the config.
-        let preferredDisplay = availableDisplays.first(where: {
-            $0.localizedCaseInsensitiveContains("display p3") && $0.localizedCaseInsensitiveContains("hdr")
-        }) ?? availableDisplays.first(where: {
-            $0.localizedCaseInsensitiveContains("display p3")
-        }) ?? cfg.defaultDisplay()
+        // Desktop initialisePipeline: default display/view from the OCIO config.
+        let defaultDisplay = cfg.defaultDisplay()
+        let preferredDisplay = defaultDisplay.isEmpty ? (availableDisplays.first ?? "") : defaultDisplay
 
         selectedDisplay = preferredDisplay
         refreshViewsForDisplay()
@@ -188,6 +260,51 @@ final class IOSImageEngine {
         } else if let first = availableColorSpaces.first {
             selectedInputSpace = first
         }
+        selectedWorkingSpace = selectedInputSpace
+        selectedMetalColorSpace = DisplaySurfaceMapping.shared.surface(forDisplay: selectedDisplay)
+    }
+
+    /// Family tree built from OCIO family paths ("Input/ARRI"), same as desktop.
+    func colorSpaceFamilyTree() -> IOSColorSpaceFamilyNode {
+        let root = IOSColorSpaceFamilyNode(name: "Root")
+        guard let cfg = ocioConfig else { return root }
+        for name in availableColorSpaces {
+            let fam = cfg.family(forColorSpace: name)
+            let segs = fam.isEmpty ? [] : fam.split(separator: "/").map(String.init)
+            root.insert(colorSpace: name, path: segs)
+        }
+        return root
+    }
+
+    func views(forDisplay display: String) -> [String] {
+        ocioConfig?.viewNames(forDisplay: display) ?? []
+    }
+
+    /// Load a user-chosen OCIO config (desktop Config node folder button).
+    func loadConfig(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("OCIOConfigs", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dst = dir.appendingPathComponent(url.lastPathComponent)
+            if FileManager.default.fileExists(atPath: dst.path) { try FileManager.default.removeItem(at: dst) }
+            try FileManager.default.copyItem(at: url, to: dst)
+            let cfg = try OCIOConfig(path: dst.path)
+            applyConfig(cfg, name: dst.lastPathComponent)
+            configDisplayPath = dst.path
+            isUsingBundledConfig = false
+            statusError = nil
+            rebuildPipeline()
+        } catch {
+            statusError = "OCIO config load failed: \(error.localizedDescription)"
+        }
+    }
+
+    func revertToBuiltInConfig() {
+        loadBundledOCIOConfig()
+        rebuildPipeline()
     }
 
     private func refreshViewsForDisplay() {
@@ -199,11 +316,8 @@ final class IOSImageEngine {
         let views = cfg.viewNames(forDisplay: selectedDisplay)
         availableViews = views
         if !views.contains(selectedView) {
-            let preferredView = views.first(where: {
-                $0.localizedCaseInsensitiveContains("aces 2.0") && $0.localizedCaseInsensitiveContains("1000")
-            }) ?? views.first(where: {
-                $0.localizedCaseInsensitiveContains("aces 2.0")
-            }) ?? cfg.defaultView(forDisplay: selectedDisplay)
+            let defaultView = cfg.defaultView(forDisplay: selectedDisplay)
+            let preferredView = defaultView.isEmpty ? views[0] : defaultView
             selectedView = preferredView
         }
     }
@@ -268,6 +382,7 @@ final class IOSImageEngine {
             }.value
 
             sourceTexture = loaded.0
+            maxLuminance = loaded.1.maxLuminance
             currentFileURL = url
             let spec = loaded.1
             imageInfo = IOSImageInfo(
@@ -323,30 +438,57 @@ final class IOSImageEngine {
         }
     }
 
+    func rebuildPipelinePublic() { rebuildPipeline() }
+
     func rebuildPipeline() {
         guard let cfg = ocioConfig,
               let gpu = gpuProcessor,
-              !selectedInputSpace.isEmpty,
-              !selectedDisplay.isEmpty,
-              !selectedView.isEmpty else {
+              !selectedInputSpace.isEmpty else {
             return
         }
+        let useACES2 = dynamicACES2Mode
+        let useInverse = sourceInverseDisplayMode && !sourceInverseDisplay.isEmpty && !sourceInverseView.isEmpty
+        if !useACES2 && (selectedDisplay.isEmpty || selectedView.isEmpty) { return }
 
         let src = selectedInputSpace
         let disp = selectedDisplay
         let view = selectedView
+        let invDisplay = sourceInverseDisplay
+        let invView = sourceInverseView
+        let gamut = dynamicACES2Gamut
+        let peak: Float = dynamicACES2AutoNits
+            ? Float(max(currentEDRHeadroom, 1.0)) * 100.0
+            : dynamicACES2TargetNits
 
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
-                try gpu.setupCombinedTransform(
-                    config: cfg,
-                    sourceSpace: src,
-                    display: disp,
-                    view: view
-                )
+                if useACES2 {
+                    guard let linear = cfg.sceneLinearColorSpace() else {
+                        throw NSError(domain: "TristimulatoriOS", code: -2, userInfo: [NSLocalizedDescriptionKey: "Config has no scene-linear colour space"])
+                    }
+                    let proc = try OCIOProcessor.makeDynamicACES2Processor(
+                        config: cfg, sourceSpace: linear, peakNits: Double(peak), outputGamutXY: gamut.xy)
+                    if useInverse {
+                        try gpu.setupCombinedInverseDisplayACES2Transform(
+                            config: cfg, inverseDisplay: invDisplay, inverseView: invView,
+                            peakNits: peak, gamutTag: gamut.rawValue, aces2Processor: proc)
+                    } else {
+                        try gpu.setupCombinedACES2Transform(
+                            config: cfg, sourceSpace: src, peakNits: peak,
+                            gamutTag: gamut.rawValue, aces2Processor: proc)
+                    }
+                } else if useInverse {
+                    try gpu.setupCombinedInverseDisplayTransform(
+                        config: cfg, inverseDisplay: invDisplay, inverseView: invView,
+                        display: disp, view: view)
+                } else {
+                    try gpu.setupCombinedTransform(
+                        config: cfg, sourceSpace: src, display: disp, view: view)
+                }
                 await MainActor.run {
                     self?.isPipelineReady = true
                     self?.statusError = nil
+                    if useACES2 { self?.dynamicACES2PeakNits = peak }
                     self?.renderRevision &+= 1
                 }
             } catch {
@@ -354,6 +496,46 @@ final class IOSImageEngine {
                     self?.isPipelineReady = false
                     self?.statusError = "OCIO pipeline error: \(error.localizedDescription)"
                 }
+            }
+        }
+    }
+}
+
+/// Mirrors desktop ACES2Gamut (ImageManager.swift) without pulling in AppKit.
+enum IOSACES2Gamut: String, CaseIterable, Identifiable {
+    case rec709  = "Rec.709"
+    case p3d65   = "P3-D65"
+    case rec2020 = "Rec.2020"
+    var id: String { rawValue }
+    var xy: [Double] {
+        switch self {
+        case .p3d65:   return [0.680, 0.320, 0.265, 0.690, 0.150, 0.060, 0.3127, 0.3290]
+        case .rec709:  return [0.640, 0.330, 0.300, 0.600, 0.150, 0.060, 0.3127, 0.3290]
+        case .rec2020: return [0.708, 0.292, 0.170, 0.797, 0.131, 0.046, 0.3127, 0.3290]
+        }
+    }
+    var xyNumbers: [NSNumber] { xy.map { NSNumber(value: $0) } }
+}
+
+/// Mirrors desktop ColorSpaceFamilyNode (ImageManager.swift).
+final class IOSColorSpaceFamilyNode: Identifiable {
+    let id = UUID()
+    let name: String
+    var colorSpaces: [String] = []
+    var children: [IOSColorSpaceFamilyNode] = []
+    init(name: String) { self.name = name }
+    func insert(colorSpace: String, path: [String]) {
+        if path.isEmpty {
+            colorSpaces.append(colorSpace)
+        } else {
+            let childName = path[0]
+            let remaining = Array(path.dropFirst())
+            if let existing = children.first(where: { $0.name == childName }) {
+                existing.insert(colorSpace: colorSpace, path: remaining)
+            } else {
+                let child = IOSColorSpaceFamilyNode(name: childName)
+                children.append(child)
+                child.insert(colorSpace: colorSpace, path: remaining)
             }
         }
     }

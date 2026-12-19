@@ -17,7 +17,7 @@ extension View {
     /// On Sonoma: `.ultraThinMaterial` clipped to the same shape.
     @ViewBuilder
     func compatGlass<S: Shape>(in shape: S) -> some View {
-        if #available(macOS 26, *) {
+        if #available(macOS 26, iOS 26, *) {
             self.glassEffect(in: shape)
         } else {
             self
@@ -31,7 +31,7 @@ extension View {
     /// On Sonoma: `.ultraThinMaterial` with the same corner radius.
     @ViewBuilder
     func compatGlassInteractive<S: Shape>(in shape: S) -> some View {
-        if #available(macOS 26, *) {
+        if #available(macOS 26, iOS 26, *) {
             self.glassEffect(.regular.interactive(), in: shape)
         } else {
             self
@@ -49,7 +49,7 @@ extension View {
     ///            when inactive.
     @ViewBuilder
     func compatGlassToggle(isActive: Bool) -> some View {
-        if #available(macOS 26, *) {
+        if #available(macOS 26, iOS 26, *) {
             self.glassEffect(isActive
                 ? .regular.tint(.accentColor).interactive()
                 : .regular.interactive())
@@ -68,7 +68,7 @@ extension View {
     /// On Sonoma: colored circle background.
     @ViewBuilder
     func compatGlassTintedCircle(tint: Color) -> some View {
-        if #available(macOS 26, *) {
+        if #available(macOS 26, iOS 26, *) {
             self.glassEffect(.clear.tint(tint), in: .circle)
         } else {
             self
@@ -132,7 +132,7 @@ struct GlassSegmentedPicker<Value: Hashable>: View {
     /// Tinted Liquid Glass capsule on Tahoe, flat accent fill on Sonoma.
     @ViewBuilder
     private var thumb: some View {
-        if #available(macOS 26, *) {
+        if #available(macOS 26, iOS 26, *) {
             Color.clear
                 .glassEffect(.regular.tint(.accentColor).interactive(), in: .capsule)
         } else {
@@ -148,7 +148,7 @@ extension ToolbarContent {
     /// Hides the shared glass background grouping on Tahoe; no-op on Sonoma.
     @ToolbarContentBuilder
     func compatHideSharedBackground() -> some ToolbarContent {
-        if #available(macOS 26, *) {
+        if #available(macOS 26, iOS 26, *) {
             self.sharedBackgroundVisibility(.hidden)
         } else {
             self
