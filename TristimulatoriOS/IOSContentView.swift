@@ -55,6 +55,9 @@ struct IOSContentView: View {
             }
 
             if engine.sourceTexture != nil {
+                // Chrome stays inside the safe area (Dynamic Island, home
+                // indicator, landscape sensor housing) and is inset further
+                // from the curved display corners.
                 VStack(spacing: 0) {
                     if showChrome {
                         topBar
@@ -77,10 +80,13 @@ struct IOSContentView: View {
                         }
                         .scrollClipDisabled()
                         .defaultScrollAnchor(.center)
-                            .padding(.bottom, 12)
+                            .padding(.bottom, 8)
                             .transition(.opacity)
                     }
                 }
+                .padding(.horizontal, 8)
+                .safeAreaPadding(.top, 4)
+                .safeAreaPadding(.bottom, 4)
             }
         }
         .statusBarHidden(!showChrome || engine.sourceTexture == nil)
@@ -139,7 +145,7 @@ struct IOSContentView: View {
 
     private var emptyState: some View {
         VStack(spacing: 20) {
-            Image("AppIconImage")
+            Image("AppIconPreview")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 96, height: 96)
@@ -220,7 +226,9 @@ struct IOSContentView: View {
                         .lineLimit(1)
                         .fixedSize()
 
-                    IOSExposureSlider(value: $engine.exposure)
+                    IOSExposureSlider(value: $engine.exposure) { editing in
+                        engine.isExposureScrubbing = editing
+                    }
                         .frame(minWidth: 80, idealWidth: 200, maxWidth: isRegular ? 200 : .infinity)
                         .frame(height: 24)
 
@@ -282,7 +290,7 @@ struct IOSContentView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.top, 4)
+        .padding(.top, 6)
     }
 }
 
@@ -290,13 +298,16 @@ struct IOSContentView: View {
 
 struct IOSExposureSlider: View {
     @Binding var value: Float
+    var onScrubbingChanged: ((Bool) -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
             Slider(
                 value: Binding(get: { Double(value) }, set: { value = Float($0) }),
                 in: -10...10
-            )
+            ) { editing in
+                onScrubbingChanged?(editing)
+            }
             GeometryReader { geo in
                 let inset: CGFloat = 14
                 let usable = max(geo.size.width - inset * 2, 1)

@@ -177,6 +177,14 @@ final class IOSImageEngine {
     private(set) var isPipelineReady: Bool = false
     private(set) var statusError: String?
     private(set) var renderRevision: UInt64 = 0
+    /// Incremented whenever the OCIO GPU pipeline is rebuilt.
+    private(set) var pipelineRevision: UInt64 = 0
+    /// EXIF orientation (1...8) of the current still; 1 = upright.
+    private(set) var imageOrientation: Int = 1
+    /// True while the exposure slider is being dragged (preview-resolution OCIO).
+    var isExposureScrubbing: Bool = false {
+        didSet { if isExposureScrubbing != oldValue { renderRevision &+= 1 } }
+    }
 
     var currentEDRHeadroom: CGFloat = 1.0
     var potentialEDRHeadroom: CGFloat = 1.0
@@ -206,8 +214,12 @@ final class IOSImageEngine {
 
     func updateEDRHeadroom(screen: UIScreen? = nil) {
         let targetScreen = screen ?? activeScreen()
-        currentEDRHeadroom = targetScreen?.currentEDRHeadroom ?? 1.0
-        potentialEDRHeadroom = targetScreen?.potentialEDRHeadroom ?? 1.0
+        // Only write on change: this runs from updateUIView, and assigning an
+        // observed property invalidates SwiftUI, which would loop forever.
+        let current = targetScreen?.currentEDRHeadroom ?? 1.0
+        let potential = targetScreen?.potentialEDRHeadroom ?? 1.0
+        if current != currentEDRHeadroom { currentEDRHeadroom = current }
+        if potential != potentialEDRHeadroom { potentialEDRHeadroom = potential }
     }
 
     private func activeScreen() -> UIScreen? {
@@ -371,25 +383,24 @@ final class IOSImageEngine {
                     let tex = try OpenImageIOBridge.readTexture(atPath: path, layer: layer, device: device)
                     return (tex, spec, layers)
                 } else {
-                    let img = try OpenImageIOBridge.readImage(atPath: path)
-                    guard let tex = img.createMetalTexture(device) else {
-                        throw NSError(domain: "TristimulatoriOS", code: -1, userInfo: [
-                            NSLocalizedDescriptionKey: "Failed to upload image to Metal texture"
-                        ])
-                    }
-                    return (tex, img.spec, img.spec.layerNames)
+                    // Direct-to-texture decode (ImageIO for JPEG/PNG/HEIC/TIFF,
+                    // OIIO otherwise) without keeping a second CPU copy.
+                    let spec = try OpenImageIOBridge.readMetadata(atPath: path)
+                    let tex = try OpenImageIOBridge.readTexture(atPath: path, layer: layer, device: device)
+                    return (tex, spec, spec.layerNames)
                 }
             }.value
 
             sourceTexture = loaded.0
+            imageOrientation = Self.orientation(from: loaded.1, path: path)
             maxLuminance = loaded.1.maxLuminance
             currentFileURL = url
             let spec = loaded.1
             imageInfo = IOSImageInfo(
                 filename: displayNameOverride ?? url.lastPathComponent,
                 fileURL: url,
-                width: Int(spec.width),
-                height: Int(spec.height),
+                width: (5...8).contains(imageOrientation) ? Int(spec.height) : Int(spec.width),
+                height: (5...8).contains(imageOrientation) ? Int(spec.width) : Int(spec.height),
                 channels: Int(spec.channels),
                 bitDepth: Int(spec.bitDepth),
                 detectedColorSpace: spec.colorSpace,
@@ -487,6 +498,7 @@ final class IOSImageEngine {
                 }
                 await MainActor.run {
                     self?.isPipelineReady = true
+                    self?.pipelineRevision &+= 1
                     self?.statusError = nil
                     if useACES2 { self?.dynamicACES2PeakNits = peak }
                     self?.renderRevision &+= 1
@@ -498,6 +510,28 @@ final class IOSImageEngine {
                 }
             }
         }
+    }
+}
+
+extension IOSImageEngine {
+    /// Reads EXIF/TIFF Orientation (1...8) from ImageIO metadata
+    /// ("ImageIO.Orientation") or the OIIO "Orientation" attribute.
+    static func orientation(from spec: OIIOImageSpec, path: String) -> Int {
+        let attrs = spec.attributes
+        for key in ["ImageIO.Orientation", "Orientation", "Exif.Image.Orientation"] {
+            if let raw = attrs[key] {
+                let digits = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let v = Int(digits), (1...8).contains(v) { return v }
+            }
+        }
+        // Fallback: ask ImageIO directly (covers formats whose metadata bridge
+        // doesn't surface the tag, e.g. DNG).
+        if let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+           let v = props[kCGImagePropertyOrientation] as? Int, (1...8).contains(v) {
+            return v
+        }
+        return 1
     }
 }
 

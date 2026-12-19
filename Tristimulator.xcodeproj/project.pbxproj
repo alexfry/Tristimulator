@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA2000002FF000000000010D /* ViewportOCIOHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020D /* ViewportOCIOHelper.swift */; };
 		FA2000002FF000000000010C /* GlassCompat.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020C /* GlassCompat.swift */; };
 		E8FD80E42F59740300145F07 /* OCIO in Resources */ = {isa = PBXBuildFile; fileRef = E8FD80E32F59740300145F07 /* OCIO */; };
 		FA11C0012FDA000100000001 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = FA11C0022FDA000100000001 /* LICENSE */; };
@@ -68,6 +69,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		FA2000002FF000000000020D /* ViewportOCIOHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ViewportOCIOHelper.swift; path = Tristimulator/ViewportOCIOHelper.swift; sourceTree = "<group>"; };
 		FA2000002FF000000000020C /* GlassCompat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GlassCompat.swift; path = Tristimulator/GlassCompat.swift; sourceTree = "<group>"; };
 		E8596D952F555AE0003EF81D /* Tristimulator.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tristimulator.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E8596DA22F555AE2003EF81D /* TristimulatorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TristimulatorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -522,6 +524,7 @@
 				FA2000002FF000000000010A /* Shaders.metal in Sources */,
 				FA2000002FF000000000010B /* OCIOShaders.metal in Sources */,
 				FA2000002FF000000000010C /* GlassCompat.swift in Sources */,
+				FA2000002FF000000000010D /* ViewportOCIOHelper.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1025,7 +1028,7 @@
 		FA2000002FF0000000000008 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = NewIcon2_v006_DarkOnly;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 11;
@@ -1077,7 +1080,7 @@
 		FA2000002FF0000000000009 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = NewIcon2_v006_DarkOnly;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 11;

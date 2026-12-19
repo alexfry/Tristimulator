@@ -56,6 +56,7 @@ struct IOSMetalEDRView: UIViewRepresentable {
     func updateUIView(_ uiView: MTKView, context: Context) {
         context.coordinator.engine = engine
         context.coordinator.onSingleTap = onSingleTap
+        context.coordinator.exposureScrubbing = engine.isExposureScrubbing
 
         if let metalLayer = uiView.layer as? CAMetalLayer {
             metalLayer.wantsExtendedDynamicRangeContent = true
@@ -83,6 +84,22 @@ struct IOSMetalEDRView: UIViewRepresentable {
         private var pipelineState: MTLRenderPipelineState?
         private var samplerState: MTLSamplerState?
         private var transformedTexture: MTLTexture?
+        private var viewportHelper: ViewportOCIOHelper?
+        /// Signature of the inputs baked into `transformedTexture`.
+        private var processedKey: ProcessedKey?
+
+        struct ProcessedKey: Equatable {
+            let source: ObjectIdentifier
+            let pipelineRevision: UInt64
+            let exposure: Float
+            let channel: IOSViewChannel
+            let width: Int
+            let height: Int
+            let preview: Bool
+        }
+
+        /// True while the user drags the exposure slider (preview at screen resolution).
+        var exposureScrubbing = false
 
         // Interactive zoom/pan state (1.0 = aspect-fit)
         private var zoomScale: CGFloat = 1.0
@@ -152,7 +169,10 @@ struct IOSMetalEDRView: UIViewRepresentable {
                     let scale = view.window?.screen.scale ?? view.contentScaleFactor
                     let viewPxW = view.bounds.width * scale
                     let viewPxH = view.bounds.height * scale
-                    let fit = min(viewPxW / CGFloat(tex.width), viewPxH / CGFloat(tex.height))
+                    let swap = (5...8).contains(engine.imageOrientation)
+                    let texW = CGFloat(swap ? tex.height : tex.width)
+                    let texH = CGFloat(swap ? tex.width : tex.height)
+                    let fit = min(viewPxW / texW, viewPxH / texH)
                     zoomScale = fit > 0 ? max(1.0, 1.0 / fit) : 1.0
                     if zoomScale < 1.05 { zoomScale = 1.0 }
                 } else {
@@ -223,38 +243,97 @@ struct IOSMetalEDRView: UIViewRepresentable {
                 return
             }
 
-            // Ensure intermediate rgba16Float output texture matches source dimensions
+            // OCIO compute runs only when the source, pipeline, exposure or
+            // channel changed. Pan / zoom / chrome redraws reuse the cached
+            // processed texture (like the desktop's processed-still cache).
             var displayTexture = sourceTex
             if let gpu = engine.gpuProcessor, engine.isPipelineReady, let device = view.device {
-                if transformedTexture == nil
-                    || transformedTexture?.width != sourceTex.width
-                    || transformedTexture?.height != sourceTex.height {
-                    let td = MTLTextureDescriptor.texture2DDescriptor(
-                        pixelFormat: .rgba16Float,
-                        width: sourceTex.width,
-                        height: sourceTex.height,
-                        mipmapped: false
-                    )
-                    td.usage = [.shaderRead, .shaderWrite]
-                    td.storageMode = .private
-                    transformedTexture = device.makeTexture(descriptor: td)
-                }
-                if let outTex = transformedTexture,
-                   gpu.encodeTransform(
-                    into: commandBuffer,
-                    input: sourceTex,
-                    output: outTex,
+                let drawable = view.drawableSize
+                // While scrubbing exposure, process at (about) screen resolution —
+                // the desktop ViewportOCIOHelper strategy — then refine at full
+                // resolution when the drag ends.
+                let preview = exposureScrubbing
+                let key = ProcessedKey(
+                    source: ObjectIdentifier(sourceTex),
+                    pipelineRevision: engine.pipelineRevision,
                     exposure: engine.exposure,
-                    channelMask: engine.channel.mask
-                   ) {
+                    channel: engine.channel,
+                    width: Int(drawable.width),
+                    height: Int(drawable.height),
+                    preview: preview
+                )
+                // A cached full-res result stays valid across drawable size changes.
+                let cachedOK: Bool = {
+                    guard let c = processedKey, transformedTexture != nil else { return false }
+                    if c.preview { return c == key }
+                    if preview { return false }
+                    return c.source == key.source && c.pipelineRevision == key.pipelineRevision
+                        && c.exposure == key.exposure && c.channel == key.channel
+                }()
+
+                if cachedOK, let outTex = transformedTexture {
                     displayTexture = outTex
+                } else {
+                    var input = sourceTex
+                    var output: MTLTexture?
+                    if preview {
+                        if viewportHelper == nil { viewportHelper = ViewportOCIOHelper(device: device) }
+                        let result = viewportHelper!.prepare(
+                            source: sourceTex,
+                            drawableSize: drawable,
+                            isAutoFit: true,
+                            visibleRectInSource: nil,
+                            commandBuffer: commandBuffer)
+                        if result.isOptimized {
+                            input = result.inputForOCIO
+                            output = result.ocioOutput
+                        }
+                    }
+                    if output == nil {
+                        if transformedTexture == nil
+                            || transformedTexture?.width != sourceTex.width
+                            || transformedTexture?.height != sourceTex.height
+                            || (processedKey?.preview ?? false) {
+                            let td = MTLTextureDescriptor.texture2DDescriptor(
+                                pixelFormat: .rgba16Float,
+                                width: sourceTex.width,
+                                height: sourceTex.height,
+                                mipmapped: false
+                            )
+                            td.usage = [.shaderRead, .shaderWrite]
+                            td.storageMode = .private
+                            transformedTexture = device.makeTexture(descriptor: td)
+                        }
+                        output = transformedTexture
+                    } else {
+                        transformedTexture = output
+                    }
+                    if let outTex = output,
+                       gpu.encodeTransform(
+                        into: commandBuffer,
+                        input: input,
+                        output: outTex,
+                        exposure: engine.exposure,
+                        channelMask: engine.channel.mask
+                       ) {
+                        displayTexture = outTex
+                        processedKey = ProcessedKey(
+                            source: key.source, pipelineRevision: key.pipelineRevision,
+                            exposure: key.exposure, channel: key.channel,
+                            width: key.width, height: key.height,
+                            preview: preview && ObjectIdentifier(input) != ObjectIdentifier(sourceTex))
+                    }
                 }
             }
 
             // Aspect-fit + zoom/pan quad in NDC
             let viewW = max(Float(view.bounds.width), 1)
             let viewH = max(Float(view.bounds.height), 1)
-            let imgAspect = Float(displayTexture.width) / max(Float(displayTexture.height), 1)
+            let orientation = engine.imageOrientation
+            let swapAxes = (5...8).contains(orientation)
+            let dispW = Float(swapAxes ? displayTexture.height : displayTexture.width)
+            let dispH = Float(swapAxes ? displayTexture.width : displayTexture.height)
+            let imgAspect = dispW / max(dispH, 1)
             let viewAspect = viewW / viewH
 
             var scaleX: Float = 1.0
@@ -272,11 +351,24 @@ struct IOSMetalEDRView: UIViewRepresentable {
             let tx = Float(panOffset.x) * 2.0 / viewW
             let ty = -Float(panOffset.y) * 2.0 / viewH
 
+            // Map display-space UVs through the EXIF orientation (1...8).
+            func src(_ u: Float, _ v: Float) -> SIMD2<Float> {
+                switch orientation {
+                case 2: return SIMD2(1 - u, v)          // mirror horizontal
+                case 3: return SIMD2(1 - u, 1 - v)      // rotate 180
+                case 4: return SIMD2(u, 1 - v)          // mirror vertical
+                case 5: return SIMD2(v, u)              // transpose
+                case 6: return SIMD2(v, 1 - u)          // rotate 90 CW
+                case 7: return SIMD2(1 - v, 1 - u)      // transverse
+                case 8: return SIMD2(1 - v, u)          // rotate 90 CCW
+                default: return SIMD2(u, v)
+                }
+            }
             var vertices: [Vertex] = [
-                Vertex(position: SIMD2(-scaleX + tx, -scaleY + ty), texCoord: SIMD2(0, 1)),
-                Vertex(position: SIMD2(-scaleX + tx,  scaleY + ty), texCoord: SIMD2(0, 0)),
-                Vertex(position: SIMD2( scaleX + tx, -scaleY + ty), texCoord: SIMD2(1, 1)),
-                Vertex(position: SIMD2( scaleX + tx,  scaleY + ty), texCoord: SIMD2(1, 0))
+                Vertex(position: SIMD2(-scaleX + tx, -scaleY + ty), texCoord: src(0, 1)),
+                Vertex(position: SIMD2(-scaleX + tx,  scaleY + ty), texCoord: src(0, 0)),
+                Vertex(position: SIMD2( scaleX + tx, -scaleY + ty), texCoord: src(1, 1)),
+                Vertex(position: SIMD2( scaleX + tx,  scaleY + ty), texCoord: src(1, 0))
             ]
 
             let headroom = Float(view.window?.windowScene?.screen.potentialEDRHeadroom ?? engine.potentialEDRHeadroom)
