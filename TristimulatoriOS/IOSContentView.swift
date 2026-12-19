@@ -22,6 +22,7 @@ struct IOSContentView: View {
     @State private var showPipeline = false
     @State private var showEDRInfo = false
     @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var rootSize: CGSize = UIScreen.main.bounds.size
 
     private var supportedImportTypes: [UTType] {
         var types: [UTType] = [.image, .exr, .dpx, .cineon, .hdr, .data]
@@ -34,6 +35,15 @@ struct IOSContentView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+
+            // Measure the root container (full screen) so layout decisions use
+            // the real screen size, not a child view's bounds.
+            GeometryReader { rootGeo in
+                Color.clear
+                    .onAppear { rootSize = rootGeo.size }
+                    .onChange(of: rootGeo.size) { _, newSize in rootSize = newSize }
+            }
+            .allowsHitTesting(false)
 
             if engine.sourceTexture != nil {
                 IOSMetalEDRView(engine: engine) {
@@ -60,7 +70,7 @@ struct IOSContentView: View {
                 // from the curved display corners.
                 VStack(spacing: 0) {
                     if showChrome {
-                        topBar
+                        topBar(rootWidth: rootSize.width, rootHeight: rootSize.height)
                             .transition(.opacity)
                     }
                     Spacer()
@@ -75,13 +85,12 @@ struct IOSContentView: View {
                     }
                     if showChrome, let info = engine.imageInfo {
                         IOSImageInfoBar(engine: engine, info: info)
-                            .padding(.bottom, 8)
                             .transition(.opacity)
                     }
                 }
                 .padding(.horizontal, 16)
                 .safeAreaPadding(.top, 4)
-                .safeAreaPadding(.bottom, 4)
+                .safeAreaPadding(.bottom, 2)
             }
         }
         .statusBarHidden(!showChrome || engine.sourceTexture == nil)
@@ -183,19 +192,19 @@ struct IOSContentView: View {
 
     /// Wide layouts keep the single desktop-style row; compact portrait splits
     /// the controls into two rows so nothing is cropped or cramped.
-    private var topBar: some View {
-        GeometryReader { geo in
-            let wide = isRegular || geo.size.width > geo.size.height
-            Group {
-                if wide {
-                    wideTopBar
-                } else {
-                    compactTopBar
-                }
+    private func topBar(rootWidth: CGFloat, rootHeight: CGFloat) -> some View {
+        // Wide single-row layout only when the screen itself is wide enough
+        // (landscape iPhone, iPad, Duo). Portrait iPhone always gets two rows.
+        let wide = rootWidth >= 560 && rootWidth > rootHeight
+        return Group {
+            if wide {
+                wideTopBar
+            } else {
+                compactTopBar
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
-        .frame(height: (isRegular || verticalIsCompact) ? 48 : 104)
+        .frame(maxWidth: .infinity)
+        .frame(height: wide ? 48 : 104)
         .padding(.top, 6)
     }
 
