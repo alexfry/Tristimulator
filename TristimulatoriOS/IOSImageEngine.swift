@@ -158,7 +158,9 @@ final class IOSImageEngine {
 
     var selectedLayer: String = "" {
         didSet {
-            if selectedLayer != oldValue, let url = currentFileURL {
+            if selectedLayer != oldValue, let seq = sequenceSource {
+                seq.selectedLayer = selectedLayer
+            } else if selectedLayer != oldValue, let url = currentFileURL {
                 Task { await loadImage(from: url, layer: selectedLayer) }
             }
         }
@@ -189,6 +191,15 @@ final class IOSImageEngine {
     /// Security-scoped URL kept open while a movie streams from Files / iCloud Drive.
     private var movieScopedURL: URL?
     private var movieGeneration = 0
+
+    /// The currently open image sequence, nil otherwise.
+    private(set) var sequenceSource: ImageSequenceSource?
+    /// Security-scoped URLs kept open while a sequence (or its folder) is open.
+    private var sequenceScopedURLs: [URL] = []
+    private var sequenceGeneration = 0
+    /// Folder granted via Open Folder, kept accessible (security scope) while active.
+    private(set) var activeFolderURL: URL?
+    private var activeFolderScoped = false
     /// True while the exposure slider is being dragged (preview-resolution OCIO).
     var isExposureScrubbing: Bool = false {
         didSet { if isExposureScrubbing != oldValue { renderRevision &+= 1 } }
@@ -386,6 +397,7 @@ final class IOSImageEngine {
             return
         }
         closeMovie()
+        closeSequence()
 
         let path = url.path
         let ext = url.pathExtension.lowercased()
@@ -550,6 +562,149 @@ extension IOSImageEngine {
         return 1
     }
 
+    // MARK: - Image sequences (shared ImageSequenceSource)
+
+    func closeSequence() {
+        guard sequenceSource != nil || !sequenceScopedURLs.isEmpty else { return }
+        sequenceGeneration &+= 1
+        sequenceSource?.pause()
+        sequenceSource?.onFrame = nil
+        sequenceSource = nil
+        for u in sequenceScopedURLs { u.stopAccessingSecurityScopedResource() }
+        sequenceScopedURLs = []
+    }
+
+    /// Take ownership of already-started security scopes (released on close).
+    func holdSequenceScopes(_ urls: [URL]) {
+        sequenceScopedURLs.append(contentsOf: urls)
+    }
+
+    /// Open a sequence. A representative frame discovers siblings in its folder;
+    /// explicitFrames (multi-selection) is used instead when provided.
+    func loadSequence(representative: URL?, explicitFrames: [URL] = [],
+                      heldScopedURLs: [URL] = [], label: String? = nil) async {
+        guard let device else { return }
+        isLoading = true
+        statusError = nil
+        defer { isLoading = false }
+        closeMovie()
+        closeSequence()
+        sequenceGeneration &+= 1
+        let generation = sequenceGeneration
+        sequenceScopedURLs = heldScopedURLs
+
+        let seq: ImageSequenceSource
+        if !explicitFrames.isEmpty {
+            seq = ImageSequenceSource(frameURLs: explicitFrames, device: device)
+        } else if let representative {
+            seq = ImageSequenceSource(representativeURL: representative, device: device)
+        } else {
+            return
+        }
+        sequenceSource = seq
+
+        var firstData: ImageData?
+        seq.onFrame = { [weak self] tex, data in
+            guard let self, self.sequenceGeneration == generation, self.sequenceSource === seq else { return }
+            let isFirst = firstData == nil
+            if isFirst { firstData = data }
+            self.sourceTexture = tex
+            if !data.metadata.layerNames.isEmpty, let info = self.imageInfo, info.layerNames != data.metadata.layerNames {
+                self.imageInfo = IOSImageInfo(filename: info.filename, fileURL: info.fileURL, width: info.width, height: info.height,
+                                    channels: info.channels, bitDepth: info.bitDepth, detectedColorSpace: info.detectedColorSpace,
+                                    isHDR: info.isHDR, layerNames: data.metadata.layerNames, attributes: info.attributes)
+            }
+            self.renderRevision &+= 1
+        }
+        await seq.loadMetadata()
+        guard generation == sequenceGeneration else { return }
+        guard seq.isLoaded, let tex = sourceTexture else {
+            statusError = "Could not decode the first frame of the sequence"
+            closeSequence()
+            return
+        }
+        let firstURL = seq.frames.first ?? representative ?? explicitFrames[0]
+        imageOrientation = 1
+        currentFileURL = firstURL
+        let meta = firstData?.metadata
+        let w = firstData?.width ?? tex.width
+        let h = firstData?.height ?? tex.height
+        imageInfo = IOSImageInfo(
+            filename: label ?? Self.sequenceDisplayName(seq),
+            fileURL: firstURL,
+            width: w,
+            height: h,
+            channels: firstData?.channels ?? 4,
+            bitDepth: meta?.bitDepth ?? 16,
+            detectedColorSpace: meta?.colorSpace ?? "",
+            isHDR: meta?.isHDR ?? false,
+            layerNames: meta?.layerNames ?? [],
+            attributes: meta?.attributes ?? [:]
+        )
+        maxLuminance = meta?.maxLuminance ?? 0
+        exposure = 0.0
+        channel = .rgb
+        selectedLayer = ""
+        // Same auto-detection as stills (OCIO file rules, EXR scene-linear, tags).
+        autoSelectInputColorSpaceForSequence(url: firstURL, colorSpaceTag: meta?.colorSpace ?? "")
+        rebuildPipeline()
+        renderRevision &+= 1
+    }
+
+    private func autoSelectInputColorSpaceForSequence(url: URL, colorSpaceTag: String) {
+        guard let cfg = ocioConfig else { return }
+        if let ruleSpace = cfg.colorSpaceFromFileRules(forPath: url.path),
+           availableColorSpaces.contains(ruleSpace), !ruleSpace.isEmpty {
+            selectedInputSpace = ruleSpace
+            return
+        }
+        let ext = url.pathExtension.lowercased()
+        if ext == "exr" || ext == "hdr" || ext == "sxr" {
+            if let linear = cfg.sceneLinearColorSpace(), availableColorSpaces.contains(linear) {
+                selectedInputSpace = linear
+                return
+            }
+        }
+        let tag = colorSpaceTag.lowercased()
+        if tag.contains("p3") {
+            if let match = availableColorSpaces.first(where: { $0.localizedCaseInsensitiveContains("display p3") && !$0.localizedCaseInsensitiveContains("linear") }) {
+                selectedInputSpace = match
+                return
+            }
+        }
+        if let srgb = availableColorSpaces.first(where: { $0.localizedCaseInsensitiveContains("srgb") && $0.localizedCaseInsensitiveContains("texture") })
+            ?? availableColorSpaces.first(where: { $0.localizedCaseInsensitiveContains("srgb") }) {
+            selectedInputSpace = srgb
+        }
+    }
+
+    /// Collapsed clip name for the loaded sequence, e.g. beauty.[0001-0120].exr
+    static func sequenceDisplayName(_ seq: ImageSequenceSource) -> String {
+        guard let first = seq.frames.first else { return "Sequence" }
+        let ext = first.pathExtension
+        let stem = first.deletingPathExtension().lastPathComponent
+        let digits = String(stem.reversed().prefix(while: { $0.isNumber }).reversed())
+        let prefix = String(stem.dropLast(digits.count))
+        guard let lo = seq.frameNumbers.first, let hi = seq.frameNumbers.last, seq.frames.count > 1 else {
+            return first.lastPathComponent
+        }
+        let width = digits.count
+        return "\(prefix)[\(String(format: "%0\(width)d", lo))\u{2013}\(String(format: "%0\(width)d", hi))].\(ext)"
+    }
+
+    func sequenceTogglePlay() {
+        guard let s = sequenceSource else { return }
+        if s.isPlaying { s.pause() } else { s.play() }
+    }
+
+    func sequenceStep(_ forward: Bool) {
+        guard let s = sequenceSource else { return }
+        s.pause()
+        Task { @MainActor in
+            if forward { await s.stepForward() } else { await s.stepBackward() }
+        }
+    }
+
     // MARK: - Movies (AVFoundation via shared MovieSource)
 
     /// Stop and release any open movie, including its security-scoped access.
@@ -570,6 +725,7 @@ extension IOSImageEngine {
     private func loadMovie(from url: URL, didStartAccess: Bool, displayNameOverride: String?) async -> Bool {
         guard let device else { return false }
         closeMovie()
+        closeSequence()
         movieGeneration &+= 1
         let generation = movieGeneration
 
@@ -687,6 +843,51 @@ extension IOSImageEngine {
             }
         }
     }
+
+    // MARK: - Folder browsing
+
+    /// Adopt a folder picked in Files. Returns true if a single sequence was auto-opened.
+    func openFolder(_ folder: URL) async -> Bool {
+        releaseActiveFolder()
+        activeFolderScoped = folder.startAccessingSecurityScopedResource()
+        activeFolderURL = folder
+        let listing = IOSFolderScanner.scan(folder)
+        if listing.subfolderCount == 0 && listing.clipCount == 1, let seq = listing.sequences.first {
+            await openFolderSequence(seq)
+            return true
+        }
+        return false
+    }
+
+    func releaseActiveFolder() {
+        if let f = activeFolderURL, activeFolderScoped { f.stopAccessingSecurityScopedResource() }
+        activeFolderURL = nil
+        activeFolderScoped = false
+    }
+
+    /// Open a collapsed sequence from the active folder (folder scope covers its frames).
+    func openFolderSequence(_ seq: IOSFolderSequence) async {
+        await loadSequence(representative: nil, explicitFrames: seq.frames, label: seq.name)
+    }
+
+    /// Multi-selection from Open File: 1 item opens normally; 2+ images become a sequence.
+    func openSelection(_ urls: [URL]) async {
+        releaseActiveFolder()
+        guard urls.count > 1 else {
+            if let u = urls.first { await loadImage(from: u) }
+            return
+        }
+        let images = urls.filter { !$0.hasDirectoryPath && !MovieSource.isMovieFile($0) }
+        guard images.count >= 2 else {
+            if let u = urls.first { await loadImage(from: u) }
+            return
+        }
+        var held: [URL] = []
+        for u in images where u.startAccessingSecurityScopedResource() { held.append(u) }
+        let sorted = images.sorted { ImageSequenceSource.frameNumberOf($0) < ImageSequenceSource.frameNumberOf($1) }
+        await loadSequence(representative: nil, explicitFrames: sorted, heldScopedURLs: held)
+    }
+
 }
 
 /// Mirrors desktop ACES2Gamut (ImageManager.swift) without pulling in AppKit.

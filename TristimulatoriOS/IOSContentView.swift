@@ -19,6 +19,8 @@ struct IOSContentView: View {
 
     @State private var showChrome = true
     @State private var showFileImporter = false
+    @State private var showFolderImporter = false
+    @State private var showFolderBrowser = false
     @State private var showPipeline = false
     @State private var showEDRInfo = false
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -84,6 +86,11 @@ struct IOSContentView: View {
                             .background(.red.opacity(0.8), in: Capsule())
                             .padding(.bottom, 8)
                     }
+                    if showChrome, let seq = engine.sequenceSource {
+                        IOSSequenceControlsView(sequence: seq, engine: engine)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    }
                     if showChrome, let movie = engine.movieSource {
                         IOSMovieControlsView(movie: movie, engine: engine)
                             .padding(.bottom, 8)
@@ -103,10 +110,29 @@ struct IOSContentView: View {
         .fileImporter(
             isPresented: $showFileImporter,
             allowedContentTypes: supportedImportTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            if case .success(let urls) = result, !urls.isEmpty {
+                Task { await engine.openSelection(urls) }
+            }
+        }
+        .fileImporter(
+            isPresented: $showFolderImporter,
+            allowedContentTypes: [.folder],
             allowsMultipleSelection: false
         ) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                Task { await engine.loadImage(from: url) }
+            if case .success(let urls) = result, let folder = urls.first {
+                Task {
+                    let autoOpened = await engine.openFolder(folder)
+                    if !autoOpened { showFolderBrowser = true }
+                }
+            }
+        }
+        .sheet(isPresented: $showFolderBrowser) {
+            if let folder = engine.activeFolderURL {
+                IOSFolderBrowserView(root: folder, engine: engine)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
         }
         .onChange(of: selectedPhotoItem) { _, newItem in
@@ -182,10 +208,19 @@ struct IOSContentView: View {
                 Button {
                     showFileImporter = true
                 } label: {
-                    Label("Open…", systemImage: "folder")
+                    Label("Open File…", systemImage: "folder")
                         .frame(minWidth: 200)
                 }
                 .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+
+                Button {
+                    showFolderImporter = true
+                } label: {
+                    Label("Open Folder…", systemImage: "folder.badge.plus")
+                        .frame(minWidth: 200)
+                }
+                .buttonStyle(.bordered)
                 .controlSize(.large)
 
                 PhotosPicker(selection: $selectedPhotoItem, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
@@ -229,6 +264,18 @@ struct IOSContentView: View {
                 showFileImporter = true
             } label: {
                 Label("Open File…", systemImage: "folder")
+            }
+            Button {
+                showFolderImporter = true
+            } label: {
+                Label("Open Folder…", systemImage: "folder.badge.plus")
+            }
+            if engine.activeFolderURL != nil {
+                Button {
+                    showFolderBrowser = true
+                } label: {
+                    Label("Browse Folder…", systemImage: "list.bullet.rectangle")
+                }
             }
             PhotosPicker(selection: $selectedPhotoItem, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
                 Label("Choose from Photos…", systemImage: "photo.on.rectangle")

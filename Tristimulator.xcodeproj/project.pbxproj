@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA2000002FF0000000000110 /* ImageSequenceSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000210 /* ImageSequenceSource.swift */; };
 		FA2000002FF000000000010F /* MovieColorSpaceDefault.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020F /* MovieColorSpaceDefault.swift */; };
 		FA2000002FF000000000010E /* MovieSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020E /* MovieSource.swift */; };
 		FA2000002FF000000000010D /* ViewportOCIOHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020D /* ViewportOCIOHelper.swift */; };
@@ -71,6 +72,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		FA2000002FF0000000000210 /* ImageSequenceSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ImageSequenceSource.swift; path = Tristimulator/ImageSequenceSource.swift; sourceTree = "<group>"; };
 		FA2000002FF000000000020F /* MovieColorSpaceDefault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MovieColorSpaceDefault.swift; path = Tristimulator/MovieColorSpaceDefault.swift; sourceTree = "<group>"; };
 		FA2000002FF000000000020E /* MovieSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MovieSource.swift; path = Tristimulator/MovieSource.swift; sourceTree = "<group>"; };
 		FA2000002FF000000000020D /* ViewportOCIOHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ViewportOCIOHelper.swift; path = Tristimulator/ViewportOCIOHelper.swift; sourceTree = "<group>"; };
@@ -531,6 +533,7 @@
 				FA2000002FF000000000010D /* ViewportOCIOHelper.swift in Sources */,
 				FA2000002FF000000000010F /* MovieColorSpaceDefault.swift in Sources */,
 				FA2000002FF000000000010E /* MovieSource.swift in Sources */,
+				FA2000002FF0000000000110 /* ImageSequenceSource.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

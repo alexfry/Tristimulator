@@ -151,7 +151,11 @@ final class ImageSequenceSource {
 
     private let device: MTLDevice
     private var N_AHEAD:  Int
+#if os(iOS)
+    private var N_BEHIND: Int = 2
+#else
     private let N_BEHIND: Int = 4
+#endif
 
     /// Texture cache keyed by frame index.  Only accessed from the main actor.
     @ObservationIgnored private var cache: [Int: CachedFrame] = [:]
@@ -232,6 +236,19 @@ final class ImageSequenceSource {
         self.frameCount  = self.frames.count
         self.frameNumbers = self.frames.map { ImageSequenceSource.frameNumber(of: $0) }
     }
+
+    /// Create a sequence source from an explicit list of frame URLs (for example
+    /// a multi-selection in the Files picker). Frames are sorted by frame number.
+    init(frameURLs: [URL], device: MTLDevice, cacheHorizon: Int = 16) {
+        self.device   = device
+        self.N_AHEAD  = max(1, cacheHorizon)
+        self.frames      = frameURLs.sorted { ImageSequenceSource.frameNumber(of: $0) < ImageSequenceSource.frameNumber(of: $1) }
+        self.frameCount  = self.frames.count
+        self.frameNumbers = self.frames.map { ImageSequenceSource.frameNumber(of: $0) }
+    }
+
+    /// On-disk frame number parsed from a frame filename's trailing digits.
+    static func frameNumberOf(_ url: URL) -> Int { frameNumber(of: url) }
 
 
     // MARK: - Sequence discovery
@@ -315,9 +332,16 @@ final class ImageSequenceSource {
             // Large frames have high decode cost and memory cost per frame,
             // so keep fewer in flight to avoid memory pressure and GCD oversubscription.
             let pixels = sequenceWidth * sequenceHeight
+#if os(iOS)
+            // Tighter look-ahead on iPhone/iPad to stay within memory limits.
+            if pixels >= 3840 * 2160      { N_AHEAD = 2; N_BEHIND = 1 }
+            else if pixels >= 2048 * 1080 { N_AHEAD = 4; N_BEHIND = 1 }
+            else                          { N_AHEAD = 8; N_BEHIND = 2 }
+#else
             if pixels >= 3840 * 2160      { N_AHEAD = 4  }   // 4K: ~63 MB/frame
             else if pixels >= 2048 * 1080 { N_AHEAD = 8  }   // 2K: ~18 MB/frame
             else                          { N_AHEAD = 16 }   // HD and below
+#endif
 
             // Build the reusable texture pool for EXR sequences.
             if frames.first?.pathExtension.lowercased() == "exr" {
@@ -582,7 +606,11 @@ final class ImageSequenceSource {
         let desc = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
         desc.usage       = .shaderRead
+        #if os(macOS)
         desc.storageMode = device.hasUnifiedMemory ? .shared : .managed
+#else
+        desc.storageMode = .shared
+#endif
         for _ in 0..<count {
             if let tex = device.makeTexture(descriptor: desc) {
                 freeTextures.append(tex)
@@ -687,8 +715,10 @@ final class ImageSequenceSource {
                         attributes:   (spec.attributes as? [String: String]) ?? [:]
                     )
                     meta.layerNames = layerNames
+#if os(macOS)
                     meta.amfData = AMFSidecarLocator.findAMF(for: url)
                         .flatMap { try? ACESAMFParser.parse(url: $0) }
+#endif
                     let imgData = ImageData(
                         width:       Int(spec.width),
                         height:      Int(spec.height),
@@ -847,7 +877,7 @@ final class ImageSequenceSource {
     }
 
     /// Numeric frame number from `url`'s stem suffix (for sort ordering).
-    private static func frameNumber(of url: URL) -> Int {
+    fileprivate static func frameNumber(of url: URL) -> Int {
         let stem   = url.deletingPathExtension().lastPathComponent
         let digits = String(stem.reversed().prefix(while: { $0.isNumber }).reversed())
         return Int(digits) ?? 0
