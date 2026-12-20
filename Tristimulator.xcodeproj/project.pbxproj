@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA2000002FF000000000010F /* MovieColorSpaceDefault.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020F /* MovieColorSpaceDefault.swift */; };
+		FA2000002FF000000000010E /* MovieSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020E /* MovieSource.swift */; };
 		FA2000002FF000000000010D /* ViewportOCIOHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020D /* ViewportOCIOHelper.swift */; };
 		FA2000002FF000000000010C /* GlassCompat.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020C /* GlassCompat.swift */; };
 		E8FD80E42F59740300145F07 /* OCIO in Resources */ = {isa = PBXBuildFile; fileRef = E8FD80E32F59740300145F07 /* OCIO */; };
@@ -69,6 +71,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		FA2000002FF000000000020F /* MovieColorSpaceDefault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MovieColorSpaceDefault.swift; path = Tristimulator/MovieColorSpaceDefault.swift; sourceTree = "<group>"; };
+		FA2000002FF000000000020E /* MovieSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MovieSource.swift; path = Tristimulator/MovieSource.swift; sourceTree = "<group>"; };
 		FA2000002FF000000000020D /* ViewportOCIOHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ViewportOCIOHelper.swift; path = Tristimulator/ViewportOCIOHelper.swift; sourceTree = "<group>"; };
 		FA2000002FF000000000020C /* GlassCompat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GlassCompat.swift; path = Tristimulator/GlassCompat.swift; sourceTree = "<group>"; };
 		E8596D952F555AE0003EF81D /* Tristimulator.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tristimulator.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -525,6 +529,8 @@
 				FA2000002FF000000000010B /* OCIOShaders.metal in Sources */,
 				FA2000002FF000000000010C /* GlassCompat.swift in Sources */,
 				FA2000002FF000000000010D /* ViewportOCIOHelper.swift in Sources */,
+				FA2000002FF000000000010F /* MovieColorSpaceDefault.swift in Sources */,
+				FA2000002FF000000000010E /* MovieSource.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

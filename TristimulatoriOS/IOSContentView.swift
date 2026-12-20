@@ -25,7 +25,8 @@ struct IOSContentView: View {
     @State private var rootSize: CGSize = UIScreen.main.bounds.size
 
     private var supportedImportTypes: [UTType] {
-        var types: [UTType] = [.image, .exr, .dpx, .cineon, .hdr, .data]
+        var types: [UTType] = [.image, .exr, .dpx, .cineon, .hdr, .data,
+                               .movie, .quickTimeMovie, .mpeg4Movie, .avi]
         if let jxl = UTType(filenameExtension: "jxl") { types.append(jxl) }
         return types
     }
@@ -83,6 +84,11 @@ struct IOSContentView: View {
                             .background(.red.opacity(0.8), in: Capsule())
                             .padding(.bottom, 8)
                     }
+                    if showChrome, let movie = engine.movieSource {
+                        IOSMovieControlsView(movie: movie, engine: engine)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    }
                     if showChrome, let info = engine.imageInfo {
                         IOSImageInfoBar(engine: engine, info: info)
                             .transition(.opacity)
@@ -106,7 +112,12 @@ struct IOSContentView: View {
         .onChange(of: selectedPhotoItem) { _, newItem in
             guard let newItem else { return }
             Task {
-                if let data = try? await newItem.loadTransferable(type: Data.self) {
+                let isMovie = newItem.supportedContentTypes.contains { $0.conforms(to: .movie) || $0.conforms(to: .video) }
+                if isMovie {
+                    if let movie = try? await newItem.loadTransferable(type: IOSPickedMovie.self) {
+                        await engine.loadImage(from: movie.url, displayNameOverride: "Video.\(movie.url.pathExtension)")
+                    }
+                } else if let data = try? await newItem.loadTransferable(type: Data.self) {
                     let ext = newItem.supportedContentTypes.first?.preferredFilenameExtension ?? "heic"
                     await engine.loadImageData(data, suggestedExtension: ext, displayName: "Photo.\(ext)")
                 }
@@ -177,7 +188,7 @@ struct IOSContentView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
 
-                PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
+                PhotosPicker(selection: $selectedPhotoItem, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
                     Label("Open from Photos…", systemImage: "photo.on.rectangle")
                         .frame(minWidth: 200)
                 }
@@ -219,7 +230,7 @@ struct IOSContentView: View {
             } label: {
                 Label("Open File…", systemImage: "folder")
             }
-            PhotosPicker(selection: $selectedPhotoItem, matching: .images, photoLibrary: .shared()) {
+            PhotosPicker(selection: $selectedPhotoItem, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
                 Label("Choose from Photos…", systemImage: "photo.on.rectangle")
             }
             Divider()

@@ -8,6 +8,8 @@ import Metal
 import Observation
 import simd
 import UIKit
+import AVFoundation
+import CoreGraphics
 
 enum IOSViewChannel: String, CaseIterable, Identifiable {
     case rgb = "RGB"
@@ -181,6 +183,12 @@ final class IOSImageEngine {
     private(set) var pipelineRevision: UInt64 = 0
     /// EXIF orientation (1...8) of the current still; 1 = upright.
     private(set) var imageOrientation: Int = 1
+
+    /// The currently open movie (AVFoundation), nil for stills.
+    private(set) var movieSource: MovieSource?
+    /// Security-scoped URL kept open while a movie streams from Files / iCloud Drive.
+    private var movieScopedURL: URL?
+    private var movieGeneration = 0
     /// True while the exposure slider is being dragged (preview-resolution OCIO).
     var isExposureScrubbing: Bool = false {
         didSet { if isExposureScrubbing != oldValue { renderRevision &+= 1 } }
@@ -365,11 +373,19 @@ final class IOSImageEngine {
         defer { isLoading = false }
 
         let didStartAccess = url.startAccessingSecurityScopedResource()
+        var keepAccessForMovie = false
         defer {
-            if didStartAccess {
+            if didStartAccess && !keepAccessForMovie {
                 url.stopAccessingSecurityScopedResource()
             }
         }
+
+        if MovieSource.isMovieFile(url) {
+            keepAccessForMovie = await loadMovie(from: url, didStartAccess: didStartAccess,
+                                                 displayNameOverride: displayNameOverride)
+            return
+        }
+        closeMovie()
 
         let path = url.path
         let ext = url.pathExtension.lowercased()
@@ -532,6 +548,144 @@ extension IOSImageEngine {
             return v
         }
         return 1
+    }
+
+    // MARK: - Movies (AVFoundation via shared MovieSource)
+
+    /// Stop and release any open movie, including its security-scoped access.
+    func closeMovie() {
+        guard movieSource != nil || movieScopedURL != nil else { return }
+        movieGeneration &+= 1
+        movieSource?.pause()
+        movieSource?.stopFrameExtraction()
+        movieSource?.onFrame = nil
+        movieSource = nil
+        if let scoped = movieScopedURL {
+            scoped.stopAccessingSecurityScopedResource()
+            movieScopedURL = nil
+        }
+    }
+
+    /// Returns true when the security scope must stay open (movie opened).
+    private func loadMovie(from url: URL, didStartAccess: Bool, displayNameOverride: String?) async -> Bool {
+        guard let device else { return false }
+        closeMovie()
+        movieGeneration &+= 1
+        let generation = movieGeneration
+
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            // Audio session failures shouldn't block video playback.
+        }
+
+        let movie = MovieSource(url: url, device: device)
+        await movie.loadMetadata()
+        guard generation == movieGeneration else { return false }
+        guard movie.isLoaded else {
+            statusError = "Could not open movie \(url.lastPathComponent)"
+            return false
+        }
+
+        // Rotation from the video track's preferredTransform.
+        var orientation = 1
+        if let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
+           let t = try? await track.load(.preferredTransform) {
+            orientation = Self.orientation(fromPreferredTransform: t)
+        }
+
+        guard let first = await movie.seekAndCapture(to: 0) else {
+            statusError = "Could not decode the first frame of \(url.lastPathComponent)"
+            return false
+        }
+        guard generation == movieGeneration else { return false }
+
+        if didStartAccess { movieScopedURL = url }
+        movieSource = movie
+
+        // Starting source space: NCLC/colr tags, then OCIO file rules, then Rec.709.
+        var fileRule: String? = nil
+        if let cfg = ocioConfig, let rule = cfg.colorSpaceFromFileRules(forPath: url.path), !rule.isEmpty {
+            fileRule = rule
+        }
+        if let resolved = MovieColorSpaceDefault.resolve(
+            tags: movie.colorTags,
+            fileRuleSpace: fileRule,
+            availableSpaces: availableColorSpaces
+        ) {
+            movie.defaultSourceSpace = resolved
+        }
+        selectedInputSpace = movie.defaultSourceSpace
+
+        imageOrientation = orientation
+        sourceTexture = first
+        maxLuminance = 0
+        currentFileURL = url
+        let swap = (5...8).contains(orientation)
+        let bits: Int
+        switch first.pixelFormat {
+        case .rgba32Float: bits = 32
+        case .rgba16Unorm, .rgba16Float: bits = 16
+        default: bits = 8
+        }
+        imageInfo = IOSImageInfo(
+            filename: displayNameOverride ?? url.lastPathComponent,
+            fileURL: url,
+            width: swap ? first.height : first.width,
+            height: swap ? first.width : first.height,
+            channels: 3,
+            bitDepth: bits,
+            detectedColorSpace: movie.defaultSourceSpace,
+            isHDR: false,
+            layerNames: [],
+            attributes: [:]
+        )
+        exposure = 0.0
+        channel = .rgb
+        rebuildPipeline()
+        renderRevision &+= 1
+
+        movie.onFrame = { [weak self] tex, _ in
+            guard let self, self.movieGeneration == generation, self.movieSource === movie else { return }
+            self.sourceTexture = tex
+            self.renderRevision &+= 1
+        }
+        movie.startFrameExtraction()
+        return didStartAccess
+    }
+
+    /// Maps a video track's preferredTransform to an EXIF-style orientation (1...8).
+    static func orientation(fromPreferredTransform t: CGAffineTransform) -> Int {
+        let epsilon = 0.01
+        func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < epsilon }
+        if near(t.a, 1) && near(t.d, 1) { return 1 }                 // identity
+        if near(t.a, -1) && near(t.d, -1) { return 3 }               // 180
+        if near(t.b, 1) && near(t.c, -1) { return 6 }                // 90 CW
+        if near(t.b, -1) && near(t.c, 1) { return 8 }                // 90 CCW
+        if near(t.a, -1) && near(t.d, 1) { return 2 }                // mirrored
+        if near(t.a, 1) && near(t.d, -1) { return 4 }                // mirrored vertical
+        if near(t.b, 1) && near(t.c, 1) { return 5 }                 // transpose
+        if near(t.b, -1) && near(t.c, -1) { return 7 }               // transverse
+        return 1
+    }
+
+    // Transport helpers
+    func movieTogglePlay() {
+        guard let m = movieSource else { return }
+        if m.isPlaying { m.pause() } else { m.play() }
+    }
+
+    func movieStep(_ forward: Bool) {
+        guard let m = movieSource else { return }
+        m.pause()
+        Task { @MainActor in
+            let tex = forward ? await m.stepForward() : await m.stepBackward()
+            if let tex, self.movieSource === m {
+                self.sourceTexture = tex
+                self.renderRevision &+= 1
+            }
+        }
     }
 }
 

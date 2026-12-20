@@ -112,6 +112,7 @@ enum MovieColorSpaceDefault {
         return ColorSpaceAliases.findMatch(for: genericHint, in: availableSpaces)
     }
 
+#if os(macOS)
     /// Source space to restore for a movie's saved settings.
     ///
     /// Settings saved before issue #9 was fixed (no `sourceDefaultsRevision`) recorded
@@ -133,4 +134,5 @@ enum MovieColorSpaceDefault {
               availableSpaces.contains(movieDefault) else { return saved.sourceSpace }
         return movieDefault
     }
+#endif
 }
