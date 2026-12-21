@@ -132,7 +132,8 @@ final class IOSImageEngine {
     }
 
     /// Display node mode: Config vs ACES2 (desktop dynamicACES2Mode).
-    var dynamicACES2Mode: Bool = false {
+    /// Desktop default: Dynamic ACES 2.0 on (OCIOSettingsStore default / built-in config).
+    var dynamicACES2Mode: Bool = true {
         didSet {
             if dynamicACES2Mode != oldValue {
                 selectedMetalColorSpace = dynamicACES2Mode ? "extendedDisplayP3" : DisplaySurfaceMapping.shared.surface(forDisplay: selectedDisplay)
@@ -145,6 +146,16 @@ final class IOSImageEngine {
     }
     var dynamicACES2TargetNits: Float = 1000.0
     private(set) var dynamicACES2PeakNits: Float = 100.0
+    /// EDR headroom used by the last auto-nits ACES2 build (desktop lastKnownEDR).
+    private var lastACES2EDR: Float = 0
+
+    /// Integer peak nits that the ACES2 transform uses (OCIO requires a whole number).
+    var effectiveACES2PeakNits: Float {
+        if dynamicACES2AutoNits {
+            return max(100.0, (Float(currentEDRHeadroom) * 100.0).rounded())
+        }
+        return min(10000.0, max(100.0, dynamicACES2TargetNits.rounded()))
+    }
     var dynamicACES2Gamut: IOSACES2Gamut = .p3d65 {
         didSet { if dynamicACES2Gamut != oldValue { rebuildPipeline() } }
     }
@@ -239,6 +250,15 @@ final class IOSImageEngine {
         let potential = targetScreen?.potentialEDRHeadroom ?? 1.0
         if current != currentEDRHeadroom { currentEDRHeadroom = current }
         if potential != potentialEDRHeadroom { potentialEDRHeadroom = potential }
+        // Desktop EDR poll: rebuild dynamic ACES2 only when auto nits is on and the
+        // headroom moved by more than 1% relative to the value used last time.
+        if dynamicACES2Mode && dynamicACES2AutoNits && sourceTexture != nil {
+            let c = Float(current)
+            if abs(c - lastACES2EDR) / max(lastACES2EDR, 1e-6) > 0.01 {
+                lastACES2EDR = c
+                rebuildPipeline()
+            }
+        }
     }
 
     private func activeScreen() -> UIScreen? {
@@ -292,7 +312,7 @@ final class IOSImageEngine {
             selectedInputSpace = first
         }
         selectedWorkingSpace = selectedInputSpace
-        selectedMetalColorSpace = DisplaySurfaceMapping.shared.surface(forDisplay: selectedDisplay)
+        selectedMetalColorSpace = dynamicACES2Mode ? "extendedDisplayP3" : DisplaySurfaceMapping.shared.surface(forDisplay: selectedDisplay)
     }
 
     /// Family tree built from OCIO family paths ("Input/ARRI"), same as desktop.
@@ -495,9 +515,9 @@ final class IOSImageEngine {
         let invDisplay = sourceInverseDisplay
         let invView = sourceInverseView
         let gamut = dynamicACES2Gamut
-        let peak: Float = dynamicACES2AutoNits
-            ? Float(max(currentEDRHeadroom, 1.0)) * 100.0
-            : dynamicACES2TargetNits
+        // Integer nits only: OCIO's ACES 2 BuiltinTransform rejects fractional peak_luminance.
+        let peak: Float = effectiveACES2PeakNits
+        if useACES2 && dynamicACES2AutoNits { lastACES2EDR = Float(currentEDRHeadroom) }
 
         Task.detached(priority: .userInitiated) { [weak self] in
             do {

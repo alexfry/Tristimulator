@@ -330,10 +330,13 @@ struct IOSColorPipelineView: View {
                         .onChange(of: nitsFieldFocused) { _, focused in
                             if !focused { commitNitsEdit() }
                         }
-                        .onChange(of: engine.dynamicACES2PeakNits) { _, v in
+                        .onChange(of: engine.effectiveACES2PeakNits) { _, v in
                             if !nitsFieldFocused { nitsEditText = "\(Int(v))" }
                         }
-                        .onAppear { nitsEditText = "\(Int(engine.dynamicACES2PeakNits))" }
+                        .onAppear { nitsEditText = "\(Int(engine.dynamicACES2AutoNits ? engine.effectiveACES2PeakNits : engine.dynamicACES2TargetNits))" }
+                        .onChange(of: engine.dynamicACES2AutoNits) { _, _ in
+                            nitsEditText = "\(Int(engine.dynamicACES2AutoNits ? engine.effectiveACES2PeakNits : engine.dynamicACES2TargetNits))"
+                        }
                     Text("nits")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
@@ -359,7 +362,7 @@ struct IOSColorPipelineView: View {
             ]
             let logNitsBinding = Binding<Double>(
                 get: {
-                    let nits = Double(engine.dynamicACES2AutoNits ? engine.dynamicACES2PeakNits : engine.dynamicACES2TargetNits)
+                    let nits = Double(engine.dynamicACES2AutoNits ? engine.effectiveACES2PeakNits : engine.dynamicACES2TargetNits)
                     return log10(max(nits, 100) / 100.0) / 2.0
                 },
                 set: { t in
@@ -422,7 +425,7 @@ struct IOSColorPipelineView: View {
             engine.dynamicACES2TargetNits = min(10000, max(100, v))
             if !engine.dynamicACES2AutoNits { engine.rebuildPipelinePublic() }
         }
-        nitsEditText = "\(Int(engine.dynamicACES2AutoNits ? engine.dynamicACES2PeakNits : engine.dynamicACES2TargetNits))"
+        nitsEditText = "\(Int(engine.dynamicACES2AutoNits ? engine.effectiveACES2PeakNits : engine.dynamicACES2TargetNits))"
     }
 
     // MARK: - Screen
