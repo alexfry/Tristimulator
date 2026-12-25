@@ -27,6 +27,8 @@
 
 ## P0-1: `chdir()` process-wide side effect when loading an OCIO config
 
+**Status:** fixed 2026-12-26. The `chdir` call is gone; tests in `OCIOConfigWorkingDirectoryTests.swift`.
+
 **Where:** `Tristimulator/OpenColorIOBridge.mm:102` (`+[OCIOConfig configWithPath:error:]`).
 
 ```objc
@@ -41,6 +43,8 @@ chdir([configDir UTF8String]);   // "permanently", per the comment
 3. Regression: load `OCIO/studio-config-*.ocio` (bundled), then a custom config with relative LUT paths, verify both render; verify `FileManager.default.currentDirectoryPath` is unchanged after load.
 
 ## P0-2: Full-screen notifications are not filtered per-window, and observers leak
+
+**Status:** fixed 2026-12-26 in `DocumentContentView` (`fullScreenConfiguredView`); tests in `FullScreenWindowTests.swift`.
 
 **Where:** `Tristimulator/DocumentContentView.swift:493–544` (`handleOnAppear`).
 
