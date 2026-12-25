@@ -10,6 +10,17 @@
             <key>QLSupportedContentTypes</key>
             <array>
                 <string>com.ilm.openexr-image</string>
+                <!-- LUT / grade previews (declared in the host app's Info.plist). -->
+                <string>com.alexanderfry.tristimulator.cube-lut</string>
+                <string>com.alexanderfry.tristimulator.spi1d-lut</string>
+                <string>com.alexanderfry.tristimulator.spi3d-lut</string>
+                <string>com.alexanderfry.tristimulator.spimtx</string>
+                <string>com.alexanderfry.tristimulator.asc-cdl</string>
+                <string>com.alexanderfry.tristimulator.asc-ccc</string>
+                <!-- macOS types .cc as C++ source (with .cpp .cxx .cp .c++), so single ASC .cc
+                     files arrive here. CDLSniffer decides: CDL XML gets the CDL preview, anything
+                     else a plain monospaced source preview. -->
+                <string>public.c-plus-plus-source</string>
             </array>
             <!-- QLIsDataBasedPreview = false → QL calls preparePreviewOfFile(at:) with a URL,
                  not preparePreviewOfFile(forItemAt:contentType:options:completionHandler:).
@@ -23,8 +34,8 @@
         <string>$(PRODUCT_MODULE_NAME).PreviewViewController</string>
     </dict>
 
-    <!-- The UTI for EXR is declared (and owned) by the main Tristimulator target.
-         The extension does not redeclare it; Launch Services finds it via the host app. -->
+    <!-- The UTIs for EXR and the LUT formats are declared by the main Tristimulator target.
+         The extension does not redeclare them; Launch Services finds them via the host app. -->
 
 </dict>
 </plist>

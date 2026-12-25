@@ -16,6 +16,13 @@ struct DocumentContentView: View {
     /// The NSWindow that hosts this document view, captured by WindowConfigurator.
     /// Used to filter broadcast notifications so only the key window responds.
     @State private var hostWindow: NSWindow? = nil
+    /// Last windowed frame of `hostWindow`, saved with this image's settings.
+    @State private var windowFrame: WindowFrame? = nil
+    /// Saved frame waiting for `hostWindow` to be known (settings can load first).
+    @State private var pendingWindowFrame: WindowFrame? = nil
+    /// Set when the saved frame was applied as the window was created (before
+    /// it was shown), so the later settings restore leaves the frame alone.
+    @State private var initialFrameState = InitialWindowFrameState()
     /// Triggers a one-shot peak measurement in the Metal view on the next frame.
     @State private var measurePeak = false
     /// Guards against auto-saving while we are programmatically restoring settings.
@@ -79,7 +86,15 @@ struct DocumentContentView: View {
     /// Layer 1: core chrome, appear/disappear, image-load, and EDR-popover onChanges.
     private var baseConfiguredView: some View {
         contentView
-            .background(WindowConfigurator(window: $hostWindow))
+            .background(WindowConfigurator(
+                window: $hostWindow,
+                initialFrame: { [document, fileURL] in
+                    OCIOSettingsStore.shared.initialWindowFrame(
+                        fileURL: document.fileURL ?? fileURL,
+                        windowID: document.windowID,
+                        isExtraWindow: document.isExtraWindow)
+                },
+                onInitialFrameApplied: { [initialFrameState] in initialFrameState.applied = true }))
             // Suppress the toolbar's own background so the vibrancy over image
             // content is all that shows — works in both windowed and full-screen
             // (full-screen uses a separate NSToolbarFullScreenWindow that
@@ -199,6 +214,21 @@ struct DocumentContentView: View {
             .onChange(of: hostWindow) { _, newWindow in
                 // Set initial screen when the hosting NSWindow is first assigned.
                 document.imageManager.currentScreen = newWindow?.screen
+                if let pending = pendingWindowFrame, let newWindow {
+                    pendingWindowFrame = nil
+                    newWindow.restore(savedFrame: pending)
+                }
+                windowFrame = newWindow?.persistableFrame ?? windowFrame
+            }
+            // Track the windowed frame (move / resize end) so it is saved per image.
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMoveNotification)) { notification in
+                recordWindowFrame(notification)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { notification in
+                recordWindowFrame(notification)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification)) { notification in
+                recordWindowFrame(notification)
             }
     }
 
@@ -263,6 +293,7 @@ struct DocumentContentView: View {
             .onChange(of: document.imageManager.amfEnabledLooks)         { _, _ in autosaveSettings() }
             .onChange(of: document.imageManager.amfLooksGloballyEnabled) { _, _ in autosaveSettings() }
             .onChange(of: scopeLayoutForPersistence)                 { _, _ in autosaveSettings() }
+            .onChange(of: windowFrame)                               { _, _ in autosaveSettings() }
             // Restored scopes may open before the source texture exists.
             .onChange(of: document.hasAppliedTransforms)             { _, _ in refreshVisibleScopes() }
     }
@@ -769,6 +800,7 @@ struct DocumentContentView: View {
                         sourceColorSpace: document.selectedSourceSpace,
                         containerSize: containerSize,
                         onClose: { showChromaticityDiagram = false },
+                        onModeChanged: { updateChromaticity() },
                         placement: scopePlacementBinding(.yxy),
                         onMouseDown: { scopeMouseDown(.yxy, at: $0) }
                     )
@@ -781,6 +813,7 @@ struct DocumentContentView: View {
                         sourceColorSpace: document.selectedSourceSpace,
                         containerSize: containerSize,
                         onClose: { showUCSDiagram = false },
+                        onModeChanged: { updateUCS() },
                         placement: scopePlacementBinding(.uv),
                         onMouseDown: { scopeMouseDown(.uv, at: $0) }
                     )
@@ -794,6 +827,7 @@ struct DocumentContentView: View {
                         containerSize: containerSize,
                         onClose: { showJmhDiagram = false },
                         onMaxMChanged: { updateJmh() },
+                        onModeChanged: { updateJmh() },
                         placement: scopePlacementBinding(.jmh),
                         onMouseDown: { scopeMouseDown(.jmh, at: $0) }
                     )
@@ -1052,6 +1086,28 @@ struct DocumentContentView: View {
             zOrder: scopeZOrder)
     }
 
+    /// Remember the host window's windowed frame after a move or resize.
+    /// Live-resize steps are skipped; the end-of-resize notification records it.
+    private func recordWindowFrame(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === hostWindow,
+              !window.inLiveResize, let frame = window.persistableFrame,
+              frame != windowFrame else { return }
+        windowFrame = frame
+    }
+
+    /// Re-apply this image's saved window frame. `nil` (never saved, or older
+    /// settings) keeps the window's current frame. Applied once the host window
+    /// is known; nothing else in the view resizes the window, so fit-to-window
+    /// zoom works inside whatever frame this sets.
+    private func restoreWindowFrame(_ frame: WindowFrame?) {
+        guard let frame else { return }
+        if let hostWindow {
+            hostWindow.restore(savedFrame: frame)
+        } else {
+            pendingWindowFrame = frame
+        }
+    }
+
     /// Re-apply a saved scope layout. `nil` (older settings) leaves the scopes as they are.
     private func restoreScopeLayout(_ layout: ScopeLayoutState?) {
         guard let layout else { return }
@@ -1169,8 +1225,12 @@ struct DocumentContentView: View {
             document.imageManager.restoreAMFLookToggles(
                 states: saved.amfLookStates,
                 globallyEnabled: saved.amfLooksGloballyEnabled)
-            // Scope overlays are independent of the OCIO config too.
+            // Scope overlays and the window frame are independent of the OCIO config too.
             restoreScopeLayout(saved.scopeLayout)
+            // Normally already applied before the window was shown.
+            if !initialFrameState.applied {
+                restoreWindowFrame(saved.windowFrame)
+            }
         }
 
         if let saved = saved, let fileURL = document.fileURL {
@@ -1191,7 +1251,10 @@ struct DocumentContentView: View {
                     : fileURL.lastPathComponent
                 print("📂 Restoring saved OCIO settings for \(label)")
                 isRestoringSettings = true
-                document.selectedSourceSpace           = saved.sourceSpace
+                document.selectedSourceSpace           = MovieColorSpaceDefault.restoredSourceSpace(
+                    saved: saved,
+                    movieDefault: document.movieSource?.defaultSourceSpace,
+                    availableSpaces: colorSpaces)
                 document.selectedDestSpace             = saved.destSpace
                 document.selectedDisplay               = saved.display
                 document.selectedView                  = saved.view
@@ -1281,11 +1344,13 @@ struct DocumentContentView: View {
         isRestoringSettings = false
 
         // Always try to match the new image's color space
+        var tagMatchedSpace: String?
         if let metadata = document.imageManager.currentImage?.metadata {
             let imageColorSpace = metadata.colorSpace
             if !imageColorSpace.isEmpty,
                let matchedSpace = ColorSpaceAliases.findMatch(for: imageColorSpace, in: colorSpaces) {
                 document.selectedSourceSpace = matchedSpace
+                tagMatchedSpace = matchedSpace
                 print("🎯 Re-matched new image color space '\(imageColorSpace)' to '\(matchedSpace)'")
             }
         }
@@ -1302,6 +1367,12 @@ struct DocumentContentView: View {
             print("📌 Set default source space: \(document.selectedSourceSpace)")
         } else {
             print("ℹ️ Keeping existing source space: \(document.selectedSourceSpace)")
+        }
+
+        // Preference: bring display-referred images in through an inverse output transform.
+        // Off by default; this block then changes nothing.
+        if UserDefaults.standard.bool(forKey: InverseDisplaySelection.preferenceKey) {
+            applyInverseDisplayPreference(tagMatchedSpace: tagMatchedSpace)
         }
         
         // Keep dest space as-is (working space shouldn't change when loading new images)
@@ -1389,6 +1460,39 @@ struct DocumentContentView: View {
         } else {
             print("⚠️ No current image to transform")
         }
+    }
+
+    /// With the "inverse output transform for display-referred images" preference on,
+    /// choose the source mode for a newly opened image that has no saved settings.
+    /// If the tag matched an SDR display colour space with an invertible SDR view, use
+    /// Inverse Display mode on that display/view; otherwise use Color Space mode.
+    /// Scripting overrides run later and still win.
+    private func applyInverseDisplayPreference(tagMatchedSpace: String?) {
+        let manager = document.imageManager
+        guard let config = manager.ocioConfig else { return }
+
+        guard let space = tagMatchedSpace,
+              let target = InverseDisplaySelection.target(
+                  for: space, in: InverseDisplayConfigQuery(config: config))
+        else {
+            manager.sourceTransformMode = .colorspace
+            return
+        }
+
+        do {
+            // Build the inverse once up front so a non-invertible view falls back cleanly.
+            _ = try OCIOProcessor.makeInverseDisplayProcessor(
+                config: config, display: target.display, view: target.view)
+        } catch {
+            print("⚠️ Inverse display preference: inv(\(target.display)/\(target.view)) failed to build (\(error.localizedDescription)); staying in Color Space mode for '\(space)'")
+            manager.sourceTransformMode = .colorspace
+            return
+        }
+
+        manager.sourceInverseDisplay = target.display
+        manager.sourceInverseView = target.view
+        manager.sourceTransformMode = .inverseDisplay
+        print("🔁 Inverse display preference: '\(space)' → inv(\(target.display)/\(target.view))")
     }
 
     /// Compile the OCIO GPU pipeline for the current settings, then reveal the image
@@ -1551,7 +1655,9 @@ struct DocumentContentView: View {
             channelMode:            document.channelMode == .normal ? nil : document.channelMode.rawValue,
             amfLookStates:          amfToggles.states,
             amfLooksGloballyEnabled: amfToggles.globallyEnabled,
-            scopeLayout:            scopeLayoutForPersistence
+            scopeLayout:            scopeLayoutForPersistence,
+            windowFrame:            hostWindow?.persistableFrame ?? pendingWindowFrame ?? windowFrame,
+            sourceDefaultsRevision: MovieColorSpaceDefault.settingsRevision
         )
         let store = OCIOSettingsStore.shared
         if document.isExtraWindow {
@@ -1839,6 +1945,7 @@ struct DocumentContentView: View {
                     states: saved.amfLookStates,
                     globallyEnabled: saved.amfLooksGloballyEnabled)
                 restoreScopeLayout(saved.scopeLayout)
+                restoreWindowFrame(saved.windowFrame)
                 Task { await document.imageManager.updateExposure(saved.exposure) }
                 isRestoringSettings = false
                 applyColorTransformAndReapplyDisplay()
@@ -1856,8 +1963,7 @@ struct DocumentContentView: View {
 
     /// Returns true for URL path extensions that AVFoundation can decode.
     private func isMovieURL(_ url: URL) -> Bool {
-        let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "avi", "mkv", "mxf", "dv"]
-        return videoExtensions.contains(url.pathExtension.lowercased())
+        MovieSource.isMovieFile(url)
     }
 
     /// Open `url` as a movie via AVFoundation.  Creates and owns a `MovieSource`,
@@ -1875,12 +1981,12 @@ struct DocumentContentView: View {
         // Wire the frame callback immediately so startFrameExtraction (called below)
         // can deliver frames as soon as it starts.  Previously this was set in
         // MovieControlsView.onAppear; setting it here decouples it from the view lifecycle.
-        movie.onFrame = { [weak document] tex, _ in
+        movie.onFrame = { [weak document, weak movie] tex, _ in
             guard let document else { return }
             document.imageManager.loadFrame(
                 tex,
                 colorSpaceHint: document.selectedSourceSpace.isEmpty
-                    ? "Rec.709"
+                    ? (movie?.defaultSourceSpace ?? MovieColorSpaceDefault.genericHint)
                     : document.selectedSourceSpace
             )
         }
@@ -1893,10 +1999,23 @@ struct DocumentContentView: View {
             print("   Size: \(Int(movie.naturalSize.width))×\(Int(movie.naturalSize.height))")
             print("   Duration: \(String(format: "%.2f", movie.duration))s @ \(movie.frameRate) fps")
 
-            // Seek to frame 0 and extract the first texture.  Use "Rec.709" as a
-            // default hint — the user can override via the Source Space picker.
+            // Pick the starting source space: explicit colour tags, then the
+            // config's file rules (Movies → Rec.1886 in the ACES studio config),
+            // then a generic Rec.709 hint.  The hint is an exact OCIO name, so the
+            // source-space matcher selects it as-is; the user can still override it.
+            let imageManager = document.imageManager
+            if let resolved = MovieColorSpaceDefault.resolve(
+                tags: movie.colorTags,
+                fileRuleSpace: imageManager.ocioConfig?.colorSpaceFromFileRules(forPath: url.path),
+                availableSpaces: imageManager.availableColorSpaces()
+            ) {
+                movie.defaultSourceSpace = resolved
+            }
+            print("   Default source space: \(movie.defaultSourceSpace) (tags: \(String(describing: movie.colorTags)))")
+
+            // Seek to frame 0 and extract the first texture.
             if let tex = await movie.seekAndCapture(to: 0) {
-                document.imageManager.loadFrame(tex, colorSpaceHint: "Rec.709")
+                document.imageManager.loadFrame(tex, colorSpaceHint: movie.defaultSourceSpace)
                 // Increment imageLoadCount to fire initializePipeline() and compile
                 // the OCIO GPU pipeline for this first frame's dimensions.
                 document.imageLoadCount += 1
@@ -2098,11 +2217,19 @@ struct DocumentContentView: View {
 /// `.toolbarBackground(.hidden, for: .windowToolbar)` SwiftUI modifier on the
 /// parent view, which reaches both the windowed NSWindow and the separate
 /// NSToolbarFullScreenWindow used in full-screen mode.
+///
+/// It also applies the image's saved window frame as soon as the view joins
+/// its window, before the window is first shown (see `WindowAttachView`).
 private struct WindowConfigurator: NSViewRepresentable {
     @Binding var window: NSWindow?
+    var initialFrame: () -> WindowFrame? = { nil }
+    var onInitialFrameApplied: () -> Void = {}
 
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+        let view = WindowAttachView()
+        view.onAttach = { Self.configure($0) }
+        view.initialFrame = initialFrame
+        view.onInitialFrameApplied = onInitialFrameApplied
         DispatchQueue.main.async {
             Self.configure(view.window)
             window = view.window
@@ -2129,6 +2256,12 @@ private struct WindowConfigurator: NSViewRepresentable {
             window.styleMask.insert(.fullSizeContentView)
         }
     }
+}
+
+/// Reference box so the window-attach callback can flag the early frame
+/// restore without a SwiftUI state write during view construction.
+private final class InitialWindowFrameState {
+    var applied = false
 }
 
 #Preview {

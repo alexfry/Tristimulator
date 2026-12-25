@@ -70,6 +70,15 @@ struct OCIOPipelineSettings: Codable, Equatable {
     /// `nil` when the settings predate scope persistence (scopes keep their defaults).
     var scopeLayout:            ScopeLayoutState?
 
+    // MARK: - Window frame persistence
+    /// Main window frame (screen coordinates) when this image was last shown
+    /// windowed. `nil` when never saved (the window keeps its default frame).
+    var windowFrame:            WindowFrame?
+    /// Revision of the source-space defaults in force when these settings were saved
+    /// (`MovieColorSpaceDefault.settingsRevision`). nil for settings saved before
+    /// issue #9 was fixed, whose movie source space may be a wrong automatic pick.
+    var sourceDefaultsRevision: Int?
+
     init(
         sourceSpace:             String              = "",
         destSpace:               String              = "",
@@ -96,7 +105,9 @@ struct OCIOPipelineSettings: Codable, Equatable {
         channelMode:             String?             = nil,
         amfLookStates:           [String: Bool]?     = nil,
         amfLooksGloballyEnabled: Bool?               = nil,
-        scopeLayout:             ScopeLayoutState?   = nil
+        scopeLayout:             ScopeLayoutState?   = nil,
+        windowFrame:             WindowFrame?        = nil,
+        sourceDefaultsRevision:  Int?                = nil
     ) {
         self.sourceSpace             = sourceSpace
         self.destSpace               = destSpace
@@ -124,6 +135,8 @@ struct OCIOPipelineSettings: Codable, Equatable {
         self.amfLookStates           = amfLookStates
         self.amfLooksGloballyEnabled = amfLooksGloballyEnabled
         self.scopeLayout             = scopeLayout
+        self.windowFrame             = windowFrame
+        self.sourceDefaultsRevision  = sourceDefaultsRevision
     }
 
     // Custom decoder for backward compatibility with existing JSON files
@@ -156,6 +169,9 @@ struct OCIOPipelineSettings: Codable, Equatable {
         amfLooksGloballyEnabled = try c.decodeIfPresent(Bool.self,     forKey: .amfLooksGloballyEnabled)
         // A malformed scope layout should never cost the user their colour settings.
         scopeLayout            = try? c.decodeIfPresent(ScopeLayoutState.self, forKey: .scopeLayout)
+        // Likewise a malformed window frame is simply ignored.
+        windowFrame            = try? c.decodeIfPresent(WindowFrame.self, forKey: .windowFrame)
+        sourceDefaultsRevision = try c.decodeIfPresent(Int.self,       forKey: .sourceDefaultsRevision)
     }
 }
 
@@ -288,9 +304,12 @@ final class OCIOSettingsStore {
 
     /// Derive a sequence-level key from a frame URL.
     /// e.g. `/path/to/shot.0042.exr` → `/path/to/shot.*.exr`
-    /// If the filename has no trailing digits the full path is returned unchanged.
+    /// If the filename has no trailing digits, or the file is a movie, the full path
+    /// is returned unchanged.
     static func sequenceKey(for url: URL) -> String {
         let resolved = url.resolvingSymlinksInPath()
+        // A movie is one file: "Reel_2010.m4v" is not frame 2010 of "Reel_*.m4v".
+        guard !MovieSource.isMovieFile(resolved) else { return resolved.path }
         let dir  = resolved.deletingLastPathComponent().path
         let ext  = resolved.pathExtension
         let stem = resolved.deletingPathExtension().lastPathComponent
@@ -305,6 +324,9 @@ final class OCIOSettingsStore {
     /// Persist `settings` as the new global defaults (applied to images opened
     /// for the first time). Also flushes the index.
     func saveAsGlobalDefaults(_ settings: OCIOPipelineSettings) {
+        // The window frame belongs to one image; new images keep their default frame.
+        var settings = settings
+        settings.windowFrame = nil
         globalDefaults = settings
         Self.saveGlobalDefaultsToUserDefaults(settings)
         saveImageIndex()
@@ -336,6 +358,22 @@ final class OCIOSettingsStore {
         let value = pendingExtraWindow
         pendingExtraWindow = nil
         return value
+    }
+
+    /// The saved main window frame a window about to open for `fileURL` should
+    /// start with, looked up the same way `initializePipeline` finds settings:
+    /// an extra window's own bucket first (including one staged for a window
+    /// that hasn't claimed its ID yet), then the per-file bucket.
+    func initialWindowFrame(fileURL: URL?, windowID: String, isExtraWindow: Bool) -> WindowFrame? {
+        var extraID: String? = isExtraWindow ? windowID : nil
+        if extraID == nil, let pending = pendingExtraWindow,
+           pending.filePath == fileURL?.path {
+            extraID = pending.windowID
+        }
+        if let extraID, let frame = settings(forWindow: extraID)?.windowFrame {
+            return frame
+        }
+        return fileURL.flatMap { settings(for: $0) }?.windowFrame
     }
 
     // MARK: - Per-window API

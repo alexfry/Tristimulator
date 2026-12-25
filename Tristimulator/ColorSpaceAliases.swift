@@ -227,6 +227,25 @@ struct ColorSpaceAliases {
         ]
     ]
     
+    /// Exact colour space names to try, in order, before alias matching, keyed by
+    /// the first alias of a group. A bare "Rec.709" / "BT.709" names primaries and a
+    /// video signal, not a transfer function; such video is displayed with BT.1886
+    /// (gamma 2.4), so prefer a BT.1886 space.
+    static let preferredSpaces: [String: [String]] = [
+        "rec709": [
+            "Rec.1886 Rec.709 - Display",
+            "Gamma 2.4 Encoded Rec.709"
+        ]
+    ]
+
+    /// Transfer-function words that rule a space out of a contains match for a
+    /// group, keyed by the first alias of the group. Stops a generic "rec709" from
+    /// matching "Gamma 2.2 Rec.709 - Display", "sRGB Encoded Rec.709 (sRGB)",
+    /// "Linear Rec.709 (sRGB)" or "Rec.709 - Curve" just because the name contains it.
+    static let excludedQualifiers: [String: [String]] = [
+        "rec709": ["gamma18", "gamma22", "gamma26", "srgb", "linear", "lin", "log", "curve", "pq", "hlg", "st2084"]
+    ]
+
     /// Find a matching color space from available spaces given an input name
     /// - Parameters:
     ///   - colorSpace: The color space name to match
@@ -257,7 +276,20 @@ struct ColorSpaceAliases {
             
             if normalizedGroup.contains(normalizedInput) {
                 print("   [ColorSpaceAliases] 🔄 Found in group \(index): [\(group.prefix(3).joined(separator: ", "))]...")
-                
+
+                let groupKey = group.first ?? ""
+                for preferred in preferredSpaces[groupKey] ?? [] {
+                    if let match = availableSpaces.first(where: { normalize($0) == normalize(preferred) }) {
+                        print("   [ColorSpaceAliases] ✅ Preferred match -> '\(match)'")
+                        return match
+                    }
+                }
+                let excluded = (excludedQualifiers[groupKey] ?? []).filter { !normalizedInput.contains($0) }
+                let candidates = availableSpaces.filter { space in
+                    let normalizedSpace = normalize(space)
+                    return !excluded.contains(where: { normalizedSpace.contains($0) })
+                }
+
                 // Found the group - now try to find any member in available spaces
                 for (aliasIndex, alias) in group.enumerated() {
                     let normalizedAlias = normalize(alias)
@@ -269,7 +301,7 @@ struct ColorSpaceAliases {
                     }
                     
                     // Then try contains match
-                    if let match = availableSpaces.first(where: {
+                    if let match = candidates.first(where: {
                         let normalizedSpace = normalize($0)
                         let matches = normalizedSpace.contains(normalizedAlias) || normalizedAlias.contains(normalizedSpace)
                         if matches && aliasIndex < 3 {  // Only log first few to avoid spam

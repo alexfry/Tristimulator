@@ -52,6 +52,28 @@ ci_static_link_flags() {
   printf '%s\n' "${line}"
 }
 
+# Major version of the selected Xcode, for example 27. The whole
+# `xcodebuild -version` output is captured before parsing, so no pipe into
+# `head` can be cut short by SIGPIPE under pipefail. Dies if xcodebuild fails
+# or prints something unexpected.
+ci_xcode_major() {
+  local output first
+  if ! output=$(xcodebuild -version 2>&1); then
+    ci_die "xcodebuild -version failed: ${output}"
+  fi
+  first=${output%%$'\n'*}
+  if [[ ! "${first}" =~ ^Xcode\ ([0-9]+)(\.|$) ]]; then
+    ci_die "Could not read the Xcode version from: ${first}"
+  fi
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+# The Icon Composer app icon uses Xcode 27 Icon Composer features that crash
+# Xcode 26's actool. On Xcode 26 the project builds with the PNG fallback
+# AppIcon.appiconset instead (TRISTIM_PNG_APP_ICON in project.pbxproj).
+CI_MIN_RELEASE_XCODE_MAJOR=27
+CI_COMPOSER_APP_ICON_NAME=NewIcon2_v006_DarkOnly
+
 # xcbeautify is on the GitHub macOS image. pipefail in the caller preserves
 # xcodebuild's status when the log is piped.
 run_xcodebuild() {

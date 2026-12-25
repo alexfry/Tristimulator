@@ -3,7 +3,7 @@
 # visible at the absolute path baked into the Xcode project.
 #
 # TristimulatorQuickLook sets MACOSX_DEPLOYMENT_TARGET = 26.4, so the SDK must
-# be 26.4 or newer. The app icon (Tristimulator/NewIcon2_v005.icon) was saved by
+# be 26.4 or newer. The app icon (Tristimulator/NewIcon2_v006_DarkOnly.icon) was saved by
 # Icon Composer in Xcode 27 and uses settings (group refractivity, features,
 # fill-specializations) that crash Xcode 26.6's actool. The xcode-27 runner
 # image (macOS 27, image 20261104.0337.1) ships Xcode 27.2 (build 27B52) at
