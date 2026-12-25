@@ -169,6 +169,7 @@ final class IOSImageEngine {
 
     var selectedLayer: String = "" {
         didSet {
+            if isResettingLayer { return }
             if selectedLayer != oldValue, let seq = sequenceSource {
                 seq.selectedLayer = selectedLayer
             } else if selectedLayer != oldValue, let url = currentFileURL {
@@ -176,6 +177,10 @@ final class IOSImageEngine {
             }
         }
     }
+
+    /// True while a newly opened still puts `selectedLayer` back to the default,
+    /// so that the reset does not load the file a second time.
+    @ObservationIgnored private var isResettingLayer = false
 
     var exposure: Float = 0.0 {
         didSet { renderRevision &+= 1 }
@@ -368,7 +373,7 @@ final class IOSImageEngine {
         availableViews = views
         if !views.contains(selectedView) {
             let defaultView = cfg.defaultView(forDisplay: selectedDisplay)
-            let preferredView = defaultView.isEmpty ? views[0] : defaultView
+            let preferredView = defaultView.isEmpty ? (views.first ?? "") : defaultView
             selectedView = preferredView
         }
     }
@@ -460,6 +465,10 @@ final class IOSImageEngine {
             channel = .rgb
 
             if layer.isEmpty {
+                // The previous file's layer name does not apply to this one.
+                isResettingLayer = true
+                selectedLayer = ""
+                isResettingLayer = false
                 autoSelectInputColorSpace(for: url, spec: spec)
             }
             rebuildPipeline()
@@ -499,7 +508,20 @@ final class IOSImageEngine {
 
     func rebuildPipelinePublic() { rebuildPipeline() }
 
+    /// True while a pipeline build is running.
+    @ObservationIgnored private var isBuildingPipeline = false
+    /// A setting changed during the running build, so build again when it ends.
+    @ObservationIgnored private var needsPipelineRebuild = false
+
+    /// Build the OCIO pipeline for the current settings.
+    ///
+    /// One build runs at a time. Builds started side by side can finish out of order,
+    /// which would leave the image rendered with settings the UI no longer shows.
     func rebuildPipeline() {
+        if isBuildingPipeline {
+            needsPipelineRebuild = true
+            return
+        }
         guard let cfg = ocioConfig,
               let gpu = gpuProcessor,
               !selectedInputSpace.isEmpty else {
@@ -519,6 +541,7 @@ final class IOSImageEngine {
         let peak: Float = effectiveACES2PeakNits
         if useACES2 && dynamicACES2AutoNits { lastACES2EDR = Float(currentEDRHeadroom) }
 
+        isBuildingPipeline = true
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 if useACES2 {
@@ -550,13 +573,23 @@ final class IOSImageEngine {
                     self?.statusError = nil
                     if useACES2 { self?.dynamicACES2PeakNits = peak }
                     self?.renderRevision &+= 1
+                    self?.pipelineBuildEnded()
                 }
             } catch {
                 await MainActor.run {
                     self?.isPipelineReady = false
                     self?.statusError = "OCIO pipeline error: \(error.localizedDescription)"
+                    self?.pipelineBuildEnded()
                 }
             }
+        }
+    }
+
+    private func pipelineBuildEnded() {
+        isBuildingPipeline = false
+        if needsPipelineRebuild {
+            needsPipelineRebuild = false
+            rebuildPipeline()
         }
     }
 }
