@@ -297,8 +297,11 @@ static BOOL renderImageIntoFloatRGBA(CGImageRef img,
                                                           height:height
                                                        mipmapped:NO];
     desc.usage = MTLTextureUsageShaderRead;
-    desc.storageMode = [device hasUnifiedMemory] ? MTLStorageModeShared
-                                                 : MTLStorageModeManaged;
+#if TARGET_OS_OSX
+    desc.storageMode = [device hasUnifiedMemory] ? MTLStorageModeShared : MTLStorageModeManaged;
+#else
+    desc.storageMode = MTLStorageModeShared;
+#endif
     id<MTLTexture> texture = [device newTextureWithDescriptor:desc];
     if (!texture) {
         if (error) *error = makeError(-31, @"newTextureWithDescriptor failed");

@@ -7,12 +7,30 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA2000002FF0000000000110 /* ImageSequenceSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000210 /* ImageSequenceSource.swift */; };
+		FA2000002FF000000000010F /* MovieColorSpaceDefault.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020F /* MovieColorSpaceDefault.swift */; };
+		FA2000002FF000000000010E /* MovieSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020E /* MovieSource.swift */; };
+		FA2000002FF000000000010D /* ViewportOCIOHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020D /* ViewportOCIOHelper.swift */; };
+		FA2000002FF000000000010C /* GlassCompat.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020C /* GlassCompat.swift */; };
 		E8FD80E42F59740300145F07 /* OCIO in Resources */ = {isa = PBXBuildFile; fileRef = E8FD80E32F59740300145F07 /* OCIO */; };
 		FA11C0012FDA000100000001 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = FA11C0022FDA000100000001 /* LICENSE */; };
 		FA11C0032FDA000100000001 /* ThirdPartyNotices in Resources */ = {isa = PBXBuildFile; fileRef = FA11C0042FDA000100000001 /* ThirdPartyNotices */; };
 		FA1EE7C32FA5EA1E00734098 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FA1EE7C22FA5EA1E00734098 /* Quartz.framework */; };
 		FA1EE7CF2FA5EA1E00734098 /* TristimulatorQuickLook.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FA1EE7C12FA5EA1E00734098 /* TristimulatorQuickLook.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C0FFEE1EDA00000000000002 /* Tristimulator.help in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE1EDA00000000000001 /* Tristimulator.help */; };
+		FA2000002FF0000000000101 /* OpenImageIOBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000201 /* OpenImageIOBridge.mm */; };
+		FA2000002FF0000000000102 /* OpenColorIOBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000202 /* OpenColorIOBridge.mm */; };
+		FA2000002FF0000000000103 /* SystemImageIOBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000203 /* SystemImageIOBridge.mm */; };
+		FA2000002FF0000000000104 /* OCIOGPUProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000204 /* OCIOGPUProcessor.swift */; };
+		FA2000002FF0000000000105 /* OCIOProcessor+Swift.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000205 /* OCIOProcessor+Swift.swift */; };
+		FA2000002FF0000000000106 /* MetalEDRRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000206 /* MetalEDRRenderer.swift */; };
+		FA2000002FF0000000000107 /* DisplaySurfaceMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000207 /* DisplaySurfaceMapping.swift */; };
+		FA2000002FF0000000000108 /* ColorSpaceAliases.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000208 /* ColorSpaceAliases.swift */; };
+		FA2000002FF0000000000109 /* UTType+ImageFormats.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000209 /* UTType+ImageFormats.swift */; };
+		FA2000002FF000000000010A /* Shaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020A /* Shaders.metal */; };
+		FA2000002FF000000000010B /* OCIOShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = FA2000002FF000000000020B /* OCIOShaders.metal */; };
+		FA2000002FF0000000000120 /* studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio in Resources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000220 /* studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio */; };
+		FA2000002FF0000000000121 /* OCIO_logo_frame_flared.exr in Resources */ = {isa = PBXBuildFile; fileRef = FA2000002FF0000000000221 /* OCIO_logo_frame_flared.exr */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -37,6 +55,13 @@
 			remoteGlobalIDString = FA1EE7C02FA5EA1E00734098;
 			remoteInfo = TristimulatorQuickLook;
 		};
+		FA2000002FF0000000000310 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E8596D8D2F555AE0003EF81D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FA2000002FF0000000000001;
+			remoteInfo = TristimulatoriOS;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -54,6 +79,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		FA2000002FF0000000000210 /* ImageSequenceSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ImageSequenceSource.swift; path = Tristimulator/ImageSequenceSource.swift; sourceTree = "<group>"; };
+		FA2000002FF000000000020F /* MovieColorSpaceDefault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MovieColorSpaceDefault.swift; path = Tristimulator/MovieColorSpaceDefault.swift; sourceTree = "<group>"; };
+		FA2000002FF000000000020E /* MovieSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MovieSource.swift; path = Tristimulator/MovieSource.swift; sourceTree = "<group>"; };
+		FA2000002FF000000000020D /* ViewportOCIOHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ViewportOCIOHelper.swift; path = Tristimulator/ViewportOCIOHelper.swift; sourceTree = "<group>"; };
+		FA2000002FF000000000020C /* GlassCompat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GlassCompat.swift; path = Tristimulator/GlassCompat.swift; sourceTree = "<group>"; };
 		E8596D952F555AE0003EF81D /* Tristimulator.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tristimulator.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E8596DA22F555AE2003EF81D /* TristimulatorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TristimulatorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E8596DAC2F555AE2003EF81D /* TristimulatorUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TristimulatorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -68,6 +98,21 @@
 		FA1EE7C12FA5EA1E00734098 /* TristimulatorQuickLook.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TristimulatorQuickLook.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FA1EE7C22FA5EA1E00734098 /* Quartz.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Quartz.framework; path = System/Library/Frameworks/Quartz.framework; sourceTree = SDKROOT; };
 		C0FFEE1EDA00000000000001 /* Tristimulator.help */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Tristimulator.help; sourceTree = "<group>"; };
+		FA2000002FF0000000000002 /* TristimulatoriOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TristimulatoriOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA2000002FF0000000000201 /* OpenImageIOBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = "OpenImageIOBridge.mm"; path = "Tristimulator/OpenImageIOBridge.mm"; sourceTree = "<group>"; };
+		FA2000002FF0000000000202 /* OpenColorIOBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = "OpenColorIOBridge.mm"; path = "Tristimulator/OpenColorIOBridge.mm"; sourceTree = "<group>"; };
+		FA2000002FF0000000000203 /* SystemImageIOBridge.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = "SystemImageIOBridge.mm"; path = "Tristimulator/SystemImageIOBridge.mm"; sourceTree = "<group>"; };
+		FA2000002FF0000000000204 /* OCIOGPUProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OCIOGPUProcessor.swift"; path = "Tristimulator/OCIOGPUProcessor.swift"; sourceTree = "<group>"; };
+		FA2000002FF0000000000205 /* OCIOProcessor+Swift.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OCIOProcessor+Swift.swift"; path = "Tristimulator/OCIOProcessor+Swift.swift"; sourceTree = "<group>"; };
+		FA2000002FF0000000000206 /* MetalEDRRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MetalEDRRenderer.swift"; path = "Tristimulator/MetalEDRRenderer.swift"; sourceTree = "<group>"; };
+		FA2000002FF0000000000207 /* DisplaySurfaceMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DisplaySurfaceMapping.swift"; path = "Tristimulator/DisplaySurfaceMapping.swift"; sourceTree = "<group>"; };
+		FA2000002FF0000000000208 /* ColorSpaceAliases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ColorSpaceAliases.swift"; path = "Tristimulator/ColorSpaceAliases.swift"; sourceTree = "<group>"; };
+		FA2000002FF0000000000209 /* UTType+ImageFormats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UTType+ImageFormats.swift"; path = "Tristimulator/UTType+ImageFormats.swift"; sourceTree = "<group>"; };
+		FA2000002FF000000000020A /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; name = "Shaders.metal"; path = "Tristimulator/Shaders.metal"; sourceTree = "<group>"; };
+		FA2000002FF000000000020B /* OCIOShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; name = "OCIOShaders.metal"; path = "Tristimulator/OCIOShaders.metal"; sourceTree = "<group>"; };
+		FA2000002FF0000000000220 /* studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio */ = {isa = PBXFileReference; lastKnownFileType = text; name = "studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio"; path = "OCIO/studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio"; sourceTree = "<group>"; };
+		FA2000002FF0000000000221 /* OCIO_logo_frame_flared.exr */ = {isa = PBXFileReference; lastKnownFileType = file; name = "OCIO_logo_frame_flared.exr"; path = "Tristimulator/SampleImages/OCIO_logo_frame_flared.exr"; sourceTree = "<group>"; };
+		FA2000002FF0000000000302 /* TristimulatoriOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TristimulatoriOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -78,6 +123,13 @@
 				"MetalArchive/ocio_display_Display_P3_HDR_-_Display_ACES_2.0_-_HDR_1000_nits_(P3_D65)_original.metal.reference",
 			);
 			target = E8596D942F555AE0003EF81D /* Tristimulator */;
+		};
+		FA2000002FF0000000000010 /* Exceptions for "TristimulatoriOS" folder in "TristimulatoriOS" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = FA2000002FF0000000000001 /* TristimulatoriOS */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -121,6 +173,19 @@
 			path = TristimulatorLUTCore;
 			sourceTree = "<group>";
 		};
+		FA2000002FF0000000000003 /* TristimulatoriOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				FA2000002FF0000000000010 /* Exceptions for "TristimulatoriOS" folder in "TristimulatoriOS" target */,
+			);
+			path = TristimulatoriOS;
+			sourceTree = "<group>";
+		};
+		FA2000002FF0000000000303 /* TristimulatoriOSTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TristimulatoriOSTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -150,6 +215,20 @@
 			buildActionMask = 2147483647;
 			files = (
 				FA1EE7C32FA5EA1E00734098 /* Quartz.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA2000002FF0000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA2000002FF0000000000305 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,6 +262,8 @@
 				E8596DA52F555AE2003EF81D /* TristimulatorTests */,
 				E8596DAF2F555AE2003EF81D /* TristimulatorUITests */,
 				FA1EE7C42FA5EA1E00734098 /* TristimulatorQuickLook */,
+				FA2000002FF0000000000003 /* TristimulatoriOS */,
+				FA2000002FF0000000000303 /* TristimulatoriOSTests */,
 				FA1C07E12FE1000100000001 /* TristimulatorLUTCore */,
 				E83340402F5989F300712356 /* Frameworks */,
 				E8596D962F555AE0003EF81D /* Products */,
@@ -200,6 +281,8 @@
 				E8596D952F555AE0003EF81D /* Tristimulator.app */,
 				E8596DA22F555AE2003EF81D /* TristimulatorTests.xctest */,
 				E8596DAC2F555AE2003EF81D /* TristimulatorUITests.xctest */,
+				FA2000002FF0000000000002 /* TristimulatoriOS.app */,
+				FA2000002FF0000000000302 /* TristimulatoriOSTests.xctest */,
 				FA1EE7C12FA5EA1E00734098 /* TristimulatorQuickLook.appex */,
 			);
 			name = Products;
@@ -302,6 +385,52 @@
 			productReference = FA1EE7C12FA5EA1E00734098 /* TristimulatorQuickLook.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		FA2000002FF0000000000001 /* TristimulatoriOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA2000002FF0000000000007 /* Build configuration list for PBXNativeTarget "TristimulatoriOS" */;
+			buildPhases = (
+				FA2000002FF0000000000004 /* Sources */,
+				FA2000002FF0000000000005 /* Frameworks */,
+				FA2000002FF0000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				FA2000002FF0000000000003 /* TristimulatoriOS */,
+				FA1C07E12FE1000100000001 /* TristimulatorLUTCore */,
+			);
+			name = TristimulatoriOS;
+			packageProductDependencies = (
+			);
+			productName = TristimulatoriOS;
+			productReference = FA2000002FF0000000000002 /* TristimulatoriOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FA2000002FF0000000000301 /* TristimulatoriOSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA2000002FF0000000000307 /* Build configuration list for PBXNativeTarget "TristimulatoriOSTests" */;
+			buildPhases = (
+				FA2000002FF0000000000304 /* Sources */,
+				FA2000002FF0000000000305 /* Frameworks */,
+				FA2000002FF0000000000306 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FA2000002FF0000000000311 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FA2000002FF0000000000303 /* TristimulatoriOSTests */,
+			);
+			name = TristimulatoriOSTests;
+			packageProductDependencies = (
+			);
+			productName = TristimulatoriOSTests;
+			productReference = FA2000002FF0000000000302 /* TristimulatoriOSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -326,6 +455,13 @@
 						CreatedOnToolsVersion = 26.2;
 						TestTargetID = E8596D942F555AE0003EF81D;
 					};
+					FA2000002FF0000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					FA2000002FF0000000000301 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = FA2000002FF0000000000001;
+					};
 					FA1EE7C02FA5EA1E00734098 = {
 						CreatedOnToolsVersion = 26.4.1;
 					};
@@ -348,6 +484,8 @@
 				E8596D942F555AE0003EF81D /* Tristimulator */,
 				E8596DA12F555AE2003EF81D /* TristimulatorTests */,
 				E8596DAB2F555AE2003EF81D /* TristimulatorUITests */,
+				FA2000002FF0000000000001 /* TristimulatoriOS */,
+				FA2000002FF0000000000301 /* TristimulatoriOSTests */,
 				FA1EE7C02FA5EA1E00734098 /* TristimulatorQuickLook */,
 			);
 		};
@@ -386,6 +524,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA2000002FF0000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA2000002FF0000000000120 /* studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio in Resources */,
+				FA2000002FF0000000000121 /* OCIO_logo_frame_flared.exr in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA2000002FF0000000000306 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -417,6 +571,36 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA2000002FF0000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA2000002FF0000000000101 /* OpenImageIOBridge.mm in Sources */,
+				FA2000002FF0000000000102 /* OpenColorIOBridge.mm in Sources */,
+				FA2000002FF0000000000103 /* SystemImageIOBridge.mm in Sources */,
+				FA2000002FF0000000000104 /* OCIOGPUProcessor.swift in Sources */,
+				FA2000002FF0000000000105 /* OCIOProcessor+Swift.swift in Sources */,
+				FA2000002FF0000000000106 /* MetalEDRRenderer.swift in Sources */,
+				FA2000002FF0000000000107 /* DisplaySurfaceMapping.swift in Sources */,
+				FA2000002FF0000000000108 /* ColorSpaceAliases.swift in Sources */,
+				FA2000002FF0000000000109 /* UTType+ImageFormats.swift in Sources */,
+				FA2000002FF000000000010A /* Shaders.metal in Sources */,
+				FA2000002FF000000000010B /* OCIOShaders.metal in Sources */,
+				FA2000002FF000000000010C /* GlassCompat.swift in Sources */,
+				FA2000002FF000000000010D /* ViewportOCIOHelper.swift in Sources */,
+				FA2000002FF000000000010F /* MovieColorSpaceDefault.swift in Sources */,
+				FA2000002FF000000000010E /* MovieSource.swift in Sources */,
+				FA2000002FF0000000000110 /* ImageSequenceSource.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA2000002FF0000000000304 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -434,6 +618,11 @@
 			isa = PBXTargetDependency;
 			target = FA1EE7C02FA5EA1E00734098 /* TristimulatorQuickLook */;
 			targetProxy = FA1EE7CD2FA5EA1E00734098 /* PBXContainerItemProxy */;
+		};
+		FA2000002FF0000000000311 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FA2000002FF0000000000001 /* TristimulatoriOS */;
+			targetProxy = FA2000002FF0000000000310 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -914,6 +1103,158 @@
 			};
 			name = Release;
 		};
+		FA2000002FF0000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = NewIcon2_v006_DarkOnly;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 11;
+				DEVELOPMENT_TEAM = 8R4GM92NHK;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64/Headers",
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64/Headers/OpenEXR",
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64/Headers/Imath",
+				);
+				"HEADER_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64-simulator/Headers",
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64-simulator/Headers/OpenEXR",
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64-simulator/Headers/Imath",
+				);
+				INFOPLIST_FILE = TristimulatoriOS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Tristimulator;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64";
+				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64-simulator";
+				MARKETING_VERSION = 0.1.3;
+				OTHER_LDFLAGS = (
+					"-lc++",
+					"-lTristimulatorThirdParty",
+					"-lcompression",
+					"-lz",
+					"-liconv",
+					"-framework",
+					"Security",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.alexanderfry.Tristimulator.iOS;
+				PRODUCT_NAME = Tristimulator;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OBJC_BRIDGING_HEADER = "TristimulatoriOS/TristimulatoriOS-Bridging-Header.h";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FA2000002FF0000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = NewIcon2_v006_DarkOnly;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 11;
+				DEVELOPMENT_TEAM = 8R4GM92NHK;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				"HEADER_SEARCH_PATHS[sdk=iphoneos*]" = (
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64/Headers",
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64/Headers/OpenEXR",
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64/Headers/Imath",
+				);
+				"HEADER_SEARCH_PATHS[sdk=iphonesimulator*]" = (
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64-simulator/Headers",
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64-simulator/Headers/OpenEXR",
+					"$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64-simulator/Headers/Imath",
+				);
+				INFOPLIST_FILE = TristimulatoriOS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Tristimulator;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64";
+				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(HOME)/Library/Caches/Tristimulator/ThirdParty/xcframeworks/TristimulatorThirdParty.xcframework/ios-arm64-simulator";
+				MARKETING_VERSION = 0.1.3;
+				OTHER_LDFLAGS = (
+					"-lc++",
+					"-lTristimulatorThirdParty",
+					"-lcompression",
+					"-lz",
+					"-liconv",
+					"-framework",
+					"Security",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.alexanderfry.Tristimulator.iOS;
+				PRODUCT_NAME = Tristimulator;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_OBJC_BRIDGING_HEADER = "TristimulatoriOS/TristimulatoriOS-Bridging-Header.h";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FA2000002FF0000000000308 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8R4GM92NHK;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.alexanderfry.Tristimulator.iOSTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tristimulator.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tristimulator";
+			};
+			name = Debug;
+		};
+		FA2000002FF0000000000309 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8R4GM92NHK;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.alexanderfry.Tristimulator.iOSTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tristimulator.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tristimulator";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -958,6 +1299,24 @@
 			buildConfigurations = (
 				FA1EE7D12FA5EA1E00734098 /* Debug */,
 				FA1EE7D22FA5EA1E00734098 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA2000002FF0000000000007 /* Build configuration list for PBXNativeTarget "TristimulatoriOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA2000002FF0000000000008 /* Debug */,
+				FA2000002FF0000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA2000002FF0000000000307 /* Build configuration list for PBXNativeTarget "TristimulatoriOSTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA2000002FF0000000000308 /* Debug */,
+				FA2000002FF0000000000309 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -2,7 +2,8 @@
 # Fail before xcodebuild if the Tristimulator target's -l flags do not match the
 # static libraries vcpkg just installed. The names live in project.pbxproj
 # (ThirdParty.xcconfig is not the target base configuration). System libraries
-# that are not part of the vcpkg prefix are skipped.
+# that are not part of the vcpkg prefix are skipped. So are the iOS targets: they
+# link one merged archive from Scripts/build_thirdparty_ios.sh, not this prefix.
 
 set -euo pipefail
 
@@ -28,10 +29,15 @@ fi
 names=$(python3 - "${pbx}" <<'PY'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
+configs = re.findall(
+    r"isa = XCBuildConfiguration;.*?\n\t\t\};", text, flags=re.DOTALL)
 seen = []
-for name in re.findall(r'"-l([^"]+)"', text):
-    if name not in seen:
-        seen.append(name)
+for config in configs:
+    if re.search(r"\bSDKROOT = iphoneos;", config):
+        continue
+    for name in re.findall(r'"-l([^"]+)"', config):
+        if name not in seen:
+            seen.append(name)
 sys.stdout.write("\n".join(seen))
 PY
 )

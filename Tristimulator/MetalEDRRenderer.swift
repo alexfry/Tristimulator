@@ -8,6 +8,9 @@
 import Metal
 import MetalKit
 import simd
+#if os(iOS)
+import UIKit
+#endif
 
 class MetalEDRRenderer {
     private let device: MTLDevice
@@ -78,6 +81,7 @@ class MetalEDRRenderer {
         samplerState = device.makeSamplerState(descriptor: samplerDescriptor)
     }
     
+    #if os(macOS)
     func render(
         imageData: ImageData,
         commandBuffer: MTLCommandBuffer,
@@ -121,6 +125,8 @@ class MetalEDRRenderer {
         renderEncoder.endEncoding()
     }
 
+    #endif
+
     func render(
         texture: MTLTexture,
         commandBuffer: MTLCommandBuffer,
@@ -141,8 +147,13 @@ class MetalEDRRenderer {
         renderEncoder.setRenderPipelineState(pipelineState)
         renderEncoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
 
-        let screen = NSScreen.main
-        let maxEDRHeadroom = Float(screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0)
+        #if os(macOS)
+        let maxEDRHeadroom = Float(NSScreen.main?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1.0)
+        #elseif os(iOS)
+        let maxEDRHeadroom = Float(UIScreen.main.potentialEDRHeadroom)
+        #else
+        let maxEDRHeadroom: Float = 1.0
+        #endif
         var uniforms = Uniforms(maxEDRHeadroom: maxEDRHeadroom, padding: SIMD3<Float>(0, 0, 0))
 
         renderEncoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)

@@ -99,6 +99,23 @@ Xcode 26.4 or later also builds the app for development, in Xcode or with the sc
 
 The Xcode project still has header and library search paths under `/Users/alex/Library/Caches/Tristimulator/`. If your account is not named `alex`, make that path point at your cache directory, for example with a symlink, before building in Xcode. CI does this in `Scripts/ci_prepare_runner.sh`. See [docs/CI.md](docs/CI.md) for more on the build, the release workflow and its signing secrets.
 
+## iPhone and iPad
+
+The `TristimulatoriOS` target is an iPhone and iPad version of the viewer for iOS and iPadOS 18 or later. It shares the Mac app's image decoding, movie playback and OpenColorIO pipeline. There is no packaged release yet, so build it from source.
+
+- Opens images, movies and image sequences from Files, and photos and videos from Photos. **Open Folder** lists a folder with each numbered sequence as one clip.
+- Dynamic ACES 2.0 that follows the display's EDR headroom, or any display and view from the built-in or your own OpenColorIO config.
+- Exposure, single-channel views, EXR layers, pinch to zoom, and double-tap for actual size.
+- Scopes and AMF support are Mac only for now.
+
+To build it you need Xcode 27.2. Build the libraries for device and simulator, then run the `TristimulatoriOS` scheme in Xcode with your own signing team:
+
+```sh
+Scripts/build_thirdparty_ios.sh
+```
+
+`Scripts/ci_ios_test.sh` runs the same device build and simulator tests as CI.
+
 ## Licence
 
 Tristimulator is released under the [MIT licence](LICENSE). Third-party libraries and data keep their own licences. Their notices are in [ThirdPartyNotices](ThirdPartyNotices/README.md).
