@@ -108,6 +108,9 @@ struct DocumentContentView: View {
             }
             .onDisappear {
                 document.stopEDRMonitoring()
+                // The window can close while still in full screen, in which case
+                // this view never sees the exit notification.
+                if document.isFullScreen { cancelFullScreenAutoHide() }
                 // Final save so frame position, zoom, pan etc. are always persisted
                 // even if no onChange watcher fired since the last navigation.
                 if document.hasAppliedTransforms {
@@ -232,9 +235,29 @@ struct DocumentContentView: View {
             }
     }
 
+    /// Layer 2a: Full-screen state, for this document's own window only.
+    private var fullScreenConfiguredView: some View {
+        notificationConfiguredView
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { notification in
+                guard let window = hostWindow, notification.object as? NSWindow === window else { return }
+                enterFullScreen(window)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { notification in
+                guard let window = hostWindow, notification.object as? NSWindow === window else { return }
+                exitFullScreen(window)
+            }
+            .onChange(of: hostWindow) { _, newWindow in
+                // hostWindow is assigned asynchronously, so a window that opens
+                // straight into full screen may have posted its notification already.
+                if let newWindow, newWindow.styleMask.contains(.fullScreen), !document.isFullScreen {
+                    enterFullScreen(newWindow)
+                }
+            }
+    }
+
     /// Layer 2b: Channel isolation keyboard shortcuts.
     private var channelConfiguredView: some View {
-        notificationConfiguredView
+        fullScreenConfiguredView
             .onReceive(NotificationCenter.default.publisher(for: .channelRed)) { notification in
                 guard notification.object as? NSWindow === hostWindow else { return }
                 document.channelMode = document.channelMode == .red ? .normal : .red
@@ -488,8 +511,7 @@ struct DocumentContentView: View {
         } // end if !document.isFullScreen
     }
 
-    /// Called from `.onAppear`. Loads the image, starts monitoring, and
-    /// registers full-screen notifications.
+    /// Called from `.onAppear`. Loads the image and starts EDR monitoring.
     private func handleOnAppear() {
         // If AppDelegate staged a windowID for this extra window, claim it now
         // so that initializePipeline() (called after image load) can look up the
@@ -524,57 +546,56 @@ struct DocumentContentView: View {
         }
         document.checkEDRStatus()
         document.startEDRMonitoring()
-        NotificationCenter.default.addObserver(
-            forName: NSWindow.didEnterFullScreenNotification,
-            object: nil, queue: .main
-        ) { [weak document] notification in
-            guard let document else { return }
-            print("🖥️ Entering full screen")
-            document.isFullScreen = true
-            document.showInfoBarInFullScreen = true
-            document.showToolbarInFullScreen = true
+    }
 
-            // Configure the main content window.
-            if let contentWindow = notification.object as? NSWindow {
-                contentWindow.backgroundColor = .black
-                if !contentWindow.styleMask.contains(.fullSizeContentView) {
-                    contentWindow.styleMask.insert(.fullSizeContentView)
-                }
-            }
+    /// Switches this document to its full-screen layout. `window` is its host window.
+    private func enterFullScreen(_ window: NSWindow) {
+        print("🖥️ Entering full screen")
+        document.isFullScreen = true
+        document.showInfoBarInFullScreen = true
+        document.showToolbarInFullScreen = true
 
-            let hideTask = Task { @MainActor in
-                try? await Task.sleep(for: .seconds(2))
-                if !Task.isCancelled {
-                    document.showInfoBarInFullScreen = false
-                    document.showToolbarInFullScreen = false
-                    NSCursor.hide()
-                }
-            }
-            document.hideInfoBarTask = hideTask
-            document.hideToolbarTask = hideTask
+        // Configure the main content window.
+        window.backgroundColor = .black
+        if !window.styleMask.contains(.fullSizeContentView) {
+            window.styleMask.insert(.fullSizeContentView)
         }
-        NotificationCenter.default.addObserver(
-            forName: NSWindow.didExitFullScreenNotification,
-            object: nil, queue: .main
-        ) { [weak document] notification in
-            guard let document else { return }
-            print("🖥️ Exiting full screen")
-            document.isFullScreen = false
-            document.showInfoBarInFullScreen = true
-            document.showToolbarInFullScreen = true
-            document.hideInfoBarTask?.cancel()
-            document.hideToolbarTask?.cancel()
-            if let window = notification.object as? NSWindow {
-                window.backgroundColor = .windowBackgroundColor
-                if !window.styleMask.contains(.fullSizeContentView) {
-                    window.styleMask.insert(.fullSizeContentView)
-                }
+
+        document.hideInfoBarTask?.cancel()
+        document.hideToolbarTask?.cancel()
+        let hideTask = Task { @MainActor [document] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled {
+                document.showInfoBarInFullScreen = false
+                document.showToolbarInFullScreen = false
+                NSCursor.hide()
             }
+        }
+        document.hideInfoBarTask = hideTask
+        document.hideToolbarTask = hideTask
+    }
+
+    /// Returns this document to its windowed layout. `window` is its host window.
+    private func exitFullScreen(_ window: NSWindow) {
+        print("🖥️ Exiting full screen")
+        document.isFullScreen = false
+        document.showInfoBarInFullScreen = true
+        document.showToolbarInFullScreen = true
+        window.backgroundColor = .windowBackgroundColor
+        if !window.styleMask.contains(.fullSizeContentView) {
+            window.styleMask.insert(.fullSizeContentView)
+        }
+        cancelFullScreenAutoHide()
+    }
+
+    /// Stops the pending full-screen auto-hide and makes sure the cursor is visible.
+    private func cancelFullScreenAutoHide() {
+        document.hideInfoBarTask?.cancel()
+        document.hideToolbarTask?.cancel()
+        NSCursor.unhide()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             NSCursor.unhide()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                NSCursor.unhide()
-                CGDisplayShowCursor(CGMainDisplayID())
-            }
+            CGDisplayShowCursor(CGMainDisplayID())
         }
     }
 

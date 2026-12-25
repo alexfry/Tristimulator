@@ -10,7 +10,6 @@
 #include <vector>
 #include <string>
 #include <cstring>
-#include <unistd.h>
 
 namespace OCIO = OCIO_NAMESPACE;
 
@@ -95,17 +94,13 @@ static NSErrorDomain const OCIOErrorDomain = @"com.tristimulator.ocio";
 
 + (instancetype)configWithPath:(NSString *)path error:(NSError **)error {
     try {
-        // Get the directory of the config file for resolving relative paths
-        NSString *configDir = [path stringByDeletingLastPathComponent];
-        
-        // Change to the config directory permanently to help OCIO resolve relative paths
-        // Note: This is necessary because OCIO configs often reference LUTs with relative paths
-        chdir([configDir UTF8String]);
-        
+        // CreateFromFile records the config file's directory as the config's working
+        // directory, and OCIO resolves relative search paths and LUT paths against it.
+        // Don't chdir() here: the current directory belongs to the whole process.
         OCIO::ConstConfigRcPtr config = OCIO::Config::CreateFromFile([path UTF8String]);
         
         if (config) {
-            NSLog(@"OCIO config loaded successfully from directory: %@", configDir);
+            NSLog(@"OCIO config loaded successfully from: %@", path);
             return [[OCIOConfig alloc] initWithInternalConfig:config];
         }
     } catch (const std::exception& e) {
