@@ -1251,10 +1251,18 @@ struct DocumentContentView: View {
                     : fileURL.lastPathComponent
                 print("📂 Restoring saved OCIO settings for \(label)")
                 isRestoringSettings = true
-                document.selectedSourceSpace           = MovieColorSpaceDefault.restoredSourceSpace(
-                    saved: saved,
-                    movieDefault: document.movieSource?.defaultSourceSpace,
-                    availableSpaces: colorSpaces)
+                if document.movieSource != nil {
+                    document.selectedSourceSpace       = MovieColorSpaceDefault.restoredSourceSpace(
+                        saved: saved,
+                        movieDefault: document.movieSource?.defaultSourceSpace,
+                        availableSpaces: colorSpaces)
+                } else {
+                    document.selectedSourceSpace       = StillColorSpaceDefault.restoredSourceSpace(
+                        saved: saved,
+                        imageTag: document.imageManager.currentImage?.metadata.colorSpace,
+                        fallbackSpace: document.imageManager.ocioConfig?.sceneLinearColorSpace(),
+                        availableSpaces: colorSpaces)
+                }
                 document.selectedDestSpace             = saved.destSpace
                 document.selectedDisplay               = saved.display
                 document.selectedView                  = saved.view
