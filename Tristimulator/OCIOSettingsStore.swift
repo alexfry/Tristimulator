@@ -77,6 +77,7 @@ struct OCIOPipelineSettings: Codable, Equatable {
     /// Revision of the source-space defaults in force when these settings were saved
     /// (`MovieColorSpaceDefault.settingsRevision`). nil for settings saved before
     /// issue #9 was fixed, whose movie source space may be a wrong automatic pick.
+    /// Below 2, the same goes for PQ and HLG stills (issue #7).
     var sourceDefaultsRevision: Int?
 
     init(

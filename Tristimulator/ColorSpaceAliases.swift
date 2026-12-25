@@ -97,6 +97,28 @@ struct ColorSpaceAliases {
             "lin_rec2020",
             "linear rec.2020"
         ],
+
+        // Rec.2100 PQ (Rec.2020 primaries, ST 2084). SystemImageIOBridge tags PQ images
+        // "Rec.2100-PQ"; Core Graphics names it has no short tag for arrive verbatim.
+        [
+            "rec2100pq",
+            "bt2100pq",
+            "rec2100pq_display",
+            "pq_rec2020_display",
+            "kCGColorSpaceITUR_2100_PQ",
+            "kCGColorSpaceITUR_2020_PQ",
+            "kCGColorSpaceITUR_2020_PQ_EOTF"
+        ],
+
+        // Rec.2100 HLG (Rec.2020 primaries, hybrid log-gamma)
+        [
+            "rec2100hlg",
+            "bt2100hlg",
+            "rec2100hlg_display",
+            "hlg_rec2020_display",
+            "kCGColorSpaceITUR_2100_HLG",
+            "kCGColorSpaceITUR_2020_HLG"
+        ],
         
         // Display P3
         [
@@ -246,6 +268,12 @@ struct ColorSpaceAliases {
         "rec709": ["gamma18", "gamma22", "gamma26", "srgb", "linear", "lin", "log", "curve", "pq", "hlg", "st2084"]
     ]
 
+    /// Groups, keyed by first alias, that only match a space by its whole name.
+    /// A contains match for PQ or HLG can land on an ACES output transform (such as
+    /// "Output - Rec.2100-PQ (1000 nits)"), which would undo a tone map the image may
+    /// never have had, or on a bare "Rec.2100" that doesn't say which transfer it uses.
+    static let wholeNameOnlyGroups: Set<String> = ["rec2100pq", "rec2100hlg"]
+
     /// Find a matching color space from available spaces given an input name
     /// - Parameters:
     ///   - colorSpace: The color space name to match
@@ -300,6 +328,8 @@ struct ColorSpaceAliases {
                         return exactMatch
                     }
                     
+                    if wholeNameOnlyGroups.contains(groupKey) { continue }
+
                     // Then try contains match
                     if let match = candidates.first(where: {
                         let normalizedSpace = normalize($0)
@@ -322,6 +352,15 @@ struct ColorSpaceAliases {
         return nil
     }
     
+    /// Whether a color space name is an alias of Rec.2100 PQ or Rec.2100 HLG.
+    static func isRec2100(_ name: String) -> Bool {
+        let normalizedName = normalize(name)
+        return equivalencyGroups.contains { group in
+            wholeNameOnlyGroups.contains(group.first ?? "")
+                && group.contains { normalize($0) == normalizedName }
+        }
+    }
+
     /// Normalize a color space name for comparison
     /// Removes underscores, dots, spaces, hyphens and converts to lowercase
     private static func normalize(_ name: String) -> String {

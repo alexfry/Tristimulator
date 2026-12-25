@@ -40,8 +40,9 @@ enum MovieColorSpaceDefault {
     }
 
     /// Stored in `OCIOPipelineSettings.sourceDefaultsRevision` on every save.
-    /// Settings without it were saved before issue #9 was fixed.
-    static let settingsRevision = 1
+    /// Settings without it were saved before issue #9 was fixed; settings below 2 were
+    /// saved before issue #7 was fixed (see `StillColorSpaceDefault`).
+    static let settingsRevision = 2
 
     /// The space untagged Rec.709 movies were wrongly given before issue #9 was fixed.
     static let legacyAutoPick = "Gamma 2.2 Rec.709 - Display"
