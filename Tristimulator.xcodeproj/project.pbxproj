@@ -55,6 +55,13 @@
 			remoteGlobalIDString = FA1EE7C02FA5EA1E00734098;
 			remoteInfo = TristimulatorQuickLook;
 		};
+		FA2000002FF0000000000310 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E8596D8D2F555AE0003EF81D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FA2000002FF0000000000001;
+			remoteInfo = TristimulatoriOS;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -105,6 +112,7 @@
 		FA2000002FF000000000020B /* OCIOShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; name = "OCIOShaders.metal"; path = "Tristimulator/OCIOShaders.metal"; sourceTree = "<group>"; };
 		FA2000002FF0000000000220 /* studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio */ = {isa = PBXFileReference; lastKnownFileType = text; name = "studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio"; path = "OCIO/studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio"; sourceTree = "<group>"; };
 		FA2000002FF0000000000221 /* OCIO_logo_frame_flared.exr */ = {isa = PBXFileReference; lastKnownFileType = file; name = "OCIO_logo_frame_flared.exr"; path = "Tristimulator/SampleImages/OCIO_logo_frame_flared.exr"; sourceTree = "<group>"; };
+		FA2000002FF0000000000302 /* TristimulatoriOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TristimulatoriOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -173,6 +181,11 @@
 			path = TristimulatoriOS;
 			sourceTree = "<group>";
 		};
+		FA2000002FF0000000000303 /* TristimulatoriOSTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TristimulatoriOSTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -212,6 +225,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA2000002FF0000000000305 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -243,6 +263,7 @@
 				E8596DAF2F555AE2003EF81D /* TristimulatorUITests */,
 				FA1EE7C42FA5EA1E00734098 /* TristimulatorQuickLook */,
 				FA2000002FF0000000000003 /* TristimulatoriOS */,
+				FA2000002FF0000000000303 /* TristimulatoriOSTests */,
 				FA1C07E12FE1000100000001 /* TristimulatorLUTCore */,
 				E83340402F5989F300712356 /* Frameworks */,
 				E8596D962F555AE0003EF81D /* Products */,
@@ -261,6 +282,7 @@
 				E8596DA22F555AE2003EF81D /* TristimulatorTests.xctest */,
 				E8596DAC2F555AE2003EF81D /* TristimulatorUITests.xctest */,
 				FA2000002FF0000000000002 /* TristimulatoriOS.app */,
+				FA2000002FF0000000000302 /* TristimulatoriOSTests.xctest */,
 				FA1EE7C12FA5EA1E00734098 /* TristimulatorQuickLook.appex */,
 			);
 			name = Products;
@@ -386,6 +408,29 @@
 			productReference = FA2000002FF0000000000002 /* TristimulatoriOS.app */;
 			productType = "com.apple.product-type.application";
 		};
+		FA2000002FF0000000000301 /* TristimulatoriOSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA2000002FF0000000000307 /* Build configuration list for PBXNativeTarget "TristimulatoriOSTests" */;
+			buildPhases = (
+				FA2000002FF0000000000304 /* Sources */,
+				FA2000002FF0000000000305 /* Frameworks */,
+				FA2000002FF0000000000306 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FA2000002FF0000000000311 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FA2000002FF0000000000303 /* TristimulatoriOSTests */,
+			);
+			name = TristimulatoriOSTests;
+			packageProductDependencies = (
+			);
+			productName = TristimulatoriOSTests;
+			productReference = FA2000002FF0000000000302 /* TristimulatoriOSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -413,6 +458,10 @@
 					FA2000002FF0000000000001 = {
 						CreatedOnToolsVersion = 27.2;
 					};
+					FA2000002FF0000000000301 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = FA2000002FF0000000000001;
+					};
 					FA1EE7C02FA5EA1E00734098 = {
 						CreatedOnToolsVersion = 26.4.1;
 					};
@@ -436,6 +485,7 @@
 				E8596DA12F555AE2003EF81D /* TristimulatorTests */,
 				E8596DAB2F555AE2003EF81D /* TristimulatorUITests */,
 				FA2000002FF0000000000001 /* TristimulatoriOS */,
+				FA2000002FF0000000000301 /* TristimulatoriOSTests */,
 				FA1EE7C02FA5EA1E00734098 /* TristimulatorQuickLook */,
 			);
 		};
@@ -480,6 +530,13 @@
 			files = (
 				FA2000002FF0000000000120 /* studio-config-v4.0.0_aces-v2.0_ocio-v2.5.ocio in Resources */,
 				FA2000002FF0000000000121 /* OCIO_logo_frame_flared.exr in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA2000002FF0000000000306 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -537,6 +594,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA2000002FF0000000000304 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -554,6 +618,11 @@
 			isa = PBXTargetDependency;
 			target = FA1EE7C02FA5EA1E00734098 /* TristimulatorQuickLook */;
 			targetProxy = FA1EE7CD2FA5EA1E00734098 /* PBXContainerItemProxy */;
+		};
+		FA2000002FF0000000000311 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FA2000002FF0000000000001 /* TristimulatoriOS */;
+			targetProxy = FA2000002FF0000000000310 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1138,6 +1207,54 @@
 			};
 			name = Release;
 		};
+		FA2000002FF0000000000308 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8R4GM92NHK;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.alexanderfry.Tristimulator.iOSTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tristimulator.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tristimulator";
+			};
+			name = Debug;
+		};
+		FA2000002FF0000000000309 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8R4GM92NHK;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.alexanderfry.Tristimulator.iOSTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tristimulator.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tristimulator";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1191,6 +1308,15 @@
 			buildConfigurations = (
 				FA2000002FF0000000000008 /* Debug */,
 				FA2000002FF0000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA2000002FF0000000000307 /* Build configuration list for PBXNativeTarget "TristimulatoriOSTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA2000002FF0000000000308 /* Debug */,
+				FA2000002FF0000000000309 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
