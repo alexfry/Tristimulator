@@ -6,7 +6,7 @@ GitHub Actions builds Tristimulator on a hosted Apple Silicon Mac. The build and
 
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
-| CI (`.github/workflows/ci.yml`) | **Run workflow** only (manual) | vcpkg install, then `xcodebuild test` for the `Tristimulator` scheme |
+| CI (`.github/workflows/ci.yml`) | **Run workflow** only (manual) | Two jobs. Mac: vcpkg install, then `xcodebuild test` for the `Tristimulator` scheme. iOS: vcpkg install for device and simulator, a device build, then `xcodebuild test` for the `TristimulatoriOS` scheme in an iPhone simulator |
 | Release (`.github/workflows/release.yml`) | Push a tag such as `v1.2.3`, or **Run workflow** with that tag | Release archive, Developer ID sign, notarize, and staple a DMG, then upload it and attach it to a **draft** GitHub Release. If stapling fails, the notarized DMG is still attached to a draft marked unstapled and the job fails |
 
 CI is manual-only to avoid paying for macOS runner minutes on every push. Pull requests are checked with local builds; start CI from the Actions tab with **Run workflow** when you want a hosted check. Release builds still run from `release.yml`.
@@ -31,6 +31,14 @@ The PNGs are rendered from the Icon Composer icon, so the fallback matches the s
 `Scripts/ci_xcode_test.sh` logs when it is using the fallback. `Scripts/ci_release_package.sh` refuses to run on Xcode older than 27, before it reads any signing secret, and after archiving it checks that the app's `CFBundleIconName` is `NewIcon2_v006_DarkOnly`, so a release can't ship the PNG fallback. Both read the Xcode version with `ci_xcode_major` in `Scripts/ci_common.sh`, which fails clearly if `xcodebuild -version` fails or prints something unexpected.
 
 The standard runner is a 3-core M1 with 7 GB of RAM and a small disk, billed at **$0.062 per minute**. vcpkg is capped at two concurrent compiles so the OpenImageIO and libjxl links are less likely to be killed. If free disk is under 20 GB, the job deletes the other Xcode copies and the Android SDK before compiling. Larger macOS runners are not available on a GitHub Pro plan.
+
+## iOS job
+
+`Scripts/build_thirdparty_ios.sh` builds the same `vcpkg.json` for iOS devices and for the arm64 simulator, then merges each set into one archive in `TristimulatorThirdParty.xcframework`. `Scripts/ci_ios_test.sh` builds the app for a device without signing it, so a missing symbol in the device libraries fails there, and runs `TristimulatoriOSTests` in the first iPhone simulator of the newest installed iOS runtime.
+
+The iOS target links that merged archive, so `Scripts/ci_verify_static_libs.sh` skips it and checks only the Mac link line. The release workflow does not build the iOS app.
+
+The iOS app has no PNG fallback icon, so it needs Xcode 27.
 
 ## Third-party cache
 
